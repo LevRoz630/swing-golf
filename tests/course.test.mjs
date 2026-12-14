@@ -11,7 +11,8 @@ import { validateCourse, validateHole, validateRouting, shotsToGreen, lineDist, 
 import { surfaceExact, routedCenterline } from '../public/js/course/build.js';
 import { SURFACE, SURFACES } from '../public/js/shared/constants.js';
 import { pointInPolygon, distToPolygonEdge, groundDist } from '../public/js/shared/geom.js';
-import { drawHoleMap, paintGroundTexture, holeView } from '../public/js/render/holemap.js';
+import { drawHoleMap, holeView } from '../public/js/render/holemap.js';
+import { buildSurfaceMaps, SDF_RANGE_M, MAX_MAP_PX } from '../public/js/render/surfacemap.js';
 import { poses, createCameraRigs } from '../public/js/render/cameras.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -244,7 +245,7 @@ test('range: flat, calm, five target greens', () => {
   assert.equal(shotsToGreen(hole, t).shots, 1);
 });
 
-test('overhead map and ground texture paint every hole', () => {
+test('overhead map paints every hole', () => {
   const all = [...COURSES.map(getCourse).flatMap((c) => c.holes.map((h) => [c, h])), [getRange().course, getRange().hole]];
   for (const [c, h] of all) {
     const cv = fakeCanvas(220, 400);
@@ -256,11 +257,39 @@ test('overhead map and ground texture paint every hole', () => {
     assert.ok(tee[1] > pin[1]);
     const back = view.toWorld(pin[0], pin[1]);
     assert.ok(Math.abs(back[0] - h.pin[0]) < 1e-6 && Math.abs(back[1] - h.pin[1]) < 1e-6);
-    const tex = fakeCanvas(1024, 1024);
-    paintGroundTexture(tex, c, h);
-    assert.ok(tex.calls.fill > 5 && !tex.calls.bad);
   }
   assert.ok(holeView(getCourse('links').holes[0], 200, 400).scale > 0);
+});
+
+test('surface maps: the drawn surfaces are the physics surfaces', () => {
+  // The ground shader draws each surface from a distance map. A point that physics calls fairway, green,
+  // bunker, tee, waste or water must lie inside (negative distance) in the matching channel.
+  const channel = { fairway: ['a', 0], green: ['a', 1], bunker: ['a', 2], tee: ['a', 3], water: ['b', 0], waste: ['b', 1], ob: ['b', 3] };
+  const all = [...COURSES.map(getCourse).flatMap((c) => c.holes.map((h) => [c, h])), [getRange().course, getRange().hole]];
+  for (const [c, h] of all) {
+    const t = createTerrain(c, h);
+    const m = buildSurfaceMaps(h, t, { sun: { dx: 0.6, dz: 0.8, tan: 0.7 } });
+    assert.ok(m.width <= MAX_MAP_PX && m.height <= MAX_MAP_PX && m.a.length === m.width * m.height * 4 && m.b.length === m.a.length);
+    const b = h.bounds;
+    let n = 0, wrong = 0;
+    for (let z = b.minZ + 1.3; z < b.maxZ - 1; z += 3.1) for (let x = b.minX + 1.1; x < b.maxX - 1; x += 2.9) {
+      const s = t.surfaceAt(x, z);
+      if (!channel[s]) continue;
+      const d = m.sample(m[channel[s][0]], channel[s][1], x, z);
+      assert.ok(d >= -SDF_RANGE_M - 1e-6 && d <= SDF_RANGE_M + 1e-6);
+      n++;
+      if (d > 0.75) wrong++;            // within one map pixel and one surface cell of the edge is fine
+    }
+    assert.ok(n > 50 && wrong / n < 0.005, `${c.id} ${h.number}: ${wrong} of ${n} points drawn as another surface`);
+    // the pin is well inside the green, the tee inside the tee box, and neither is drawn as sand or water
+    assert.ok(m.sample(m.a, 1, h.pin[0], h.pin[1]) < -3 && m.sample(m.a, 3, 0, 0) < -2);
+    assert.ok(m.sample(m.a, 2, h.pin[0], h.pin[1]) > 0 && m.sample(m.b, 0, h.pin[0], h.pin[1]) > 0);
+    // shade: dark under a tree, none in the middle of the green
+    const tree = t.obstacles.find((o) => o.kind === 'tree' && o.style !== 'cactus');
+    const shadeAt = (x, z) => m.b[(Math.min(m.height - 1, Math.floor((z - b.minZ) * m.ppm)) * m.width + Math.min(m.width - 1, Math.floor((x - b.minX) * m.ppm))) * 4 + 2];
+    if (tree) assert.ok(shadeAt(tree.pos[0], tree.pos[1]) > 100, `${c.id} ${h.number}: shade under a tree`);
+    assert.equal(shadeAt(h.green.center[0], h.green.center[1]), 0);
+  }
 });
 
 test('camera rigs stay above the ground and look the right way', () => {
@@ -353,6 +382,28 @@ test('world.js builds every hole without WebGL', async () => {
           assert.equal(o.geometry.index.count / 3, terrain.grid.triangles);
         }
       });
+      // cheap to draw: few draw calls (one mesh is one call, instanced kinds count once), no heavy textures
+      let meshes = 0, instanced = 0;
+      const names = new Set();
+      world.scene.traverse((o) => { if (o.isMesh || o.isLine || o.isLineSegments) { meshes++; names.add(o.name); if (o.isInstancedMesh) instanced += o.count; } });
+      assert.ok(meshes <= 60, `${c.id} ${h.number}: ${meshes} draw calls`);
+      // a short hole may spend what its small ground mesh leaves, up to 100 000 in all; a long one gets about 30 000 on top of its ground
+      assert.ok(stats.triangles <= Math.max(stats.groundTriangles + 36000, 101000), `${c.id} ${h.number}: ${stats.sceneryTriangles} triangles round the ground`);
+      assert.ok(names.has('sky') && names.has('apron') && names.has('stake'));
+      if (c.setting !== 'range') assert.ok(world.scene.getObjectByName('tee-sign'), 'tee sign');
+      if (h.water.some((w) => w.sea)) assert.ok(names.has('sea'));
+      if (h.water.some((w) => !w.sea && !w.dry)) assert.ok(names.has('water'));
+      // nothing that could look solid stands inside the playing area unless physics knows it
+      for (const key of ['lighthouse', 'clubhouse', 'church', 'hut', 'arch', 'butte', 'stack']) {
+        const lm = world.scene.getObjectByName(key);
+        if (!lm) continue;
+        const mtx = new THREE.Matrix4(), pos = new THREE.Vector3();
+        for (let i = 0; i < lm.count; i++) {
+          lm.getMatrixAt(i, mtx); pos.setFromMatrixPosition(mtx);
+          const bb = h.bounds;
+          assert.ok(pos.x < bb.minX || pos.x > bb.maxX || pos.z < bb.minZ || pos.z > bb.maxZ, `${c.id} ${h.number}: ${key} inside the bounds`);
+        }
+      }
       assert.equal(bad, 0, `${c.id} ${h.number}: bad numbers in geometry`);
       assert.equal(off, 0, `${c.id} ${h.number}: mesh differs from heightAt`);
       assert.equal(ground, 1);

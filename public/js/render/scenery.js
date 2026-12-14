@@ -1,63 +1,47 @@
 // Owner: courses-render. Private helper of world.js.
-// Everything round the ground mesh: sky, sun, clouds, land beyond the hole, water,
-// trees, rocks, bushes, flags, tee markers, stakes and range signs.
+// Everything round the ground mesh: sky, land beyond the hole, water, trees, rocks, bushes, grasses,
+// flags, the tee, stakes, range furniture and the landmarks of each course.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HOLE_RADIUS } from '../shared/constants.js';
-import { bearingToDir, distToPolygonEdge } from '../shared/geom.js';
+import { bearingToDir, distToPolygonEdge, pointInPolygon } from '../shared/geom.js';
 import { createRng, hashSeed } from '../shared/rng.js';
 import { fbm, smoothstep } from '../course/elevation.js';
+import { createGroundMaterial } from './ground.js';
+import { makeSky } from './sky.js';
+import { makeWaterMaterial } from './water.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { model, triangleCount, signPost } from './models.js';
+import { lookOf, LANDMARKS, toHoleFrame } from './looks.js';
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
-const Y = new THREE.Vector3(0, 1, 0);
-
-// Push every vertex in or out a little, the same for vertices that share a position.
-function jitter(geo, amount, seed) {
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const h = hashSeed(`${seed}:${x.toFixed(3)}:${y.toFixed(3)}:${z.toFixed(3)}`) / 4294967296;
-    const k = 1 + (h - 0.5) * 2 * amount;
-    pos.setXYZ(i, x * k, y * k, z * k);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-function cactusGeometry() {
-  const parts = [];
-  const col = new THREE.CylinderGeometry(1, 1.05, 1, 7); col.translate(0, 0.5, 0); parts.push(col);
-  const cap = new THREE.SphereGeometry(1, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 0.06, 1); cap.translate(0, 1, 0); parts.push(cap);
-  for (const [side, at, up] of [[1, 0.42, 0.3], [-1, 0.55, 0.24]]) {
-    const out = new THREE.CylinderGeometry(0.6, 0.6, 2.2, 6); out.rotateZ(Math.PI / 2); out.translate(side * 1.6, 0, 0); out.scale(1, 0.085, 1); out.translate(0, at, 0); parts.push(out);
-    const arm = new THREE.CylinderGeometry(0.6, 0.6, 1, 6); arm.translate(0, 0.5, 0); arm.scale(1, up, 1); arm.translate(side * 2.5, at, 0); parts.push(arm);
-  }
-  const g = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
-  g.computeVertexNormals();
-  return g;
-}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+const Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
+export const MAX_SCENE_TRIANGLES = 150000;     // SPEC section 8
 
 // Collects instances per model and builds one InstancedMesh for each at the end.
 function instancer(group, disposables) {
   const sets = new Map();
-  const add = (key, geoFn, matFn, opts = {}) => {
-    if (!sets.has(key)) sets.set(key, { geoFn, matFn, opts, items: [] });
-    return sets.get(key).items;
+  const add = (name, opts = {}) => {
+    if (!sets.has(name)) sets.set(name, { opts, items: [] });
+    return sets.get(name).items;
   };
+  const geoOf = (name, set) => model(set.opts.model || name);
+  const count = () => { let n = 0; for (const [name, set] of sets) n += triangleCount(geoOf(name, set)) * set.items.length; return n; };
   const build = () => {
     let tris = 0;
-    for (const [key, set] of sets) {
+    for (const [name, set] of sets) {
       if (!set.items.length) continue;
-      const geo = set.geoFn(), mat = set.matFn();
-      disposables.push(geo, mat);
+      const geo = geoOf(name, set);
+      const mat = new THREE.MeshLambertMaterial({ flatShading: !set.opts.smooth, vertexColors: true, side: THREE.DoubleSide });
+      disposables.push(mat);
       const mesh = new THREE.InstancedMesh(geo, mat, set.items.length);
-      mesh.name = key;
+      mesh.name = name;
       set.items.forEach((it, i) => {
         _q.setFromAxisAngle(Y, it.rot || 0);
-        _p.set(it.x, it.y, it.z); _s.set(it.sx, it.sy, it.sz);
+        if (it.tilt) _q.multiply(_q2.setFromAxisAngle(X, it.tilt));
+        _p.set(it.x, it.y, it.z); _s.set(it.sx, it.sy, it.sz ?? it.sx);
         mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
-        mesh.setColorAt(i, _c.set(it.color));
+        mesh.setColorAt(i, _c.set(it.color || '#ffffff'));
       });
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -65,71 +49,58 @@ function instancer(group, disposables) {
       mesh.receiveShadow = false;
       mesh.frustumCulled = false;
       group.add(mesh);
-      const n = geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
-      tris += n * set.items.length;
+      tris += triangleCount(geo) * set.items.length;
     }
     return tris;
   };
-  return { add, build };
+  return { add, build, count };
 }
 
-const flat = (extra = {}) => () => new THREE.MeshLambertMaterial({ flatShading: true, ...extra });
-const GEO = {
-  trunk: () => { const g = new THREE.CylinderGeometry(0.75, 1, 1, 6, 1, true); g.translate(0, 0.5, 0); return g; },
-  round: () => jitter(new THREE.IcosahedronGeometry(1, 1), 0.13, 'round'),
-  roundFar: () => jitter(new THREE.IcosahedronGeometry(1, 0), 0.12, 'roundFar'),
-  cone: () => { const g = new THREE.ConeGeometry(1, 1, 7, 1, false); return g; },
-  cactus: cactusGeometry,
-  rock: () => jitter(new THREE.DodecahedronGeometry(1, 0), 0.16, 'rock'),
-  spire: () => { const g = jitter(new THREE.CylinderGeometry(0.5, 1, 1, 6, 2).toNonIndexed(), 0.1, 'spire'); g.translate(0, 0.5, 0); return g; },
-  bush: () => jitter(new THREE.IcosahedronGeometry(1, 0), 0.15, 'bush'),
-  tuft: () => { const g = new THREE.ConeGeometry(1, 1, 4, 1, true); g.translate(0, 0.5, 0); return g; },
-  stake: () => { const g = new THREE.BoxGeometry(0.09, 1, 0.09); g.translate(0, 0.5, 0); return g; },
-  mesa: () => { const g = jitter(new THREE.CylinderGeometry(0.82, 1, 1, 8, 1).toNonIndexed(), 0.07, 'mesa'); g.translate(0, 0.5, 0); return g; },
-};
-
 const CANOPY = {
-  oak: ['#3f7d33', '#4a8a39', '#37702e'], beech: ['#4f8f3a', '#5b9a40', '#467f33'], birch: ['#7aa94a', '#86b552'],
-  pine: ['#2c5f37', '#27553a', '#32683a'], orchard: ['#6aa650', '#79b257'], scrub: ['#5f7a45', '#6b8450'],
-  mesquite: ['#7d8f4c', '#8a9a55', '#6f8246'], apron: ['#35702f', '#3d7a33', '#2f6530', '#447f38'],
+  oak: ['#3f7d33', '#4a8a39', '#37702e', '#447f30'], beech: ['#4f8f3a', '#5b9a40', '#467f33'], birch: ['#7aa94a', '#86b552', '#93b85a'],
+  pine: ['#2c5f37', '#27553a', '#32683a'], orchard: ['#6aa650', '#79b257', '#e9cfd6', '#f1e3e0'], scrub: ['#5f7a45', '#6b8450', '#56703f'],
+  mesquite: ['#7d8f4c', '#8a9a55', '#6f8246'], far: ['#35702f', '#3d7a33', '#2f6530', '#447f38', '#2c5f37'],
 };
-const TRUNK = { birch: '#d9d4c4', default: '#6b4a32', mesquite: '#5b4636' };
-const BUSH = { gorse: ['#8a9a35', '#a3a737', '#74883a'], sage: ['#8f9a78', '#9aa583', '#7f8c6c'], shrub: ['#3f7a3a', '#4b8742'] };
-const ROCK = { links: ['#8d8a80', '#9a968a'], parkland: ['#8a8a84', '#7e7f7a'], canyon: ['#a85a3c', '#b96a45', '#96503a', '#c27a52'], range: ['#8a8a84'] };
+const TRUNK = { birch: '#e2ddcf', default: '#6b4a32', mesquite: '#5b4636', scrub: '#5a4a3a', pine: '#5c3f2c' };
+const ROCK = { links: ['#8d8a80', '#9a968a', '#7c7a72'], parkland: ['#8a8a84', '#7e7f7a'], canyon: ['#b5603e', '#c67148', '#a2543a', '#cf865a'], range: ['#8a8a84'] };
+const pick = (list, rng) => list[rng.int(0, list.length - 1)];
 
-function addObstacle(inst, o, base, setting, rng) {
+function addObstacle(inst, o, base, setting, rng, tier, windRot) {
   const [x, z] = o.pos;
   const rot = rng.range(0, Math.PI * 2);
   if (o.kind === 'tree') {
     if (o.style === 'cactus') {
-      inst.add('cactus', GEO.cactus, flat()).push({ x, y: base, z, sx: o.trunkRadius, sy: o.trunkHeight, sz: o.trunkRadius, rot, color: rng.next() < 0.5 ? '#4f8448' : '#5a8f50' });
+      inst.add('cactus').push({ x, y: base, z, sx: o.trunkRadius, sy: o.trunkHeight, sz: o.trunkRadius, rot, color: rng.next() < 0.5 ? '#4f8448' : '#5a8f50' });
       return;
     }
-    inst.add('trunk', GEO.trunk, flat()).push({ x, y: base, z, sx: o.trunkRadius, sy: o.canopyY, sz: o.trunkRadius, rot, color: TRUNK[o.style] || TRUNK.default });
-    const cols = CANOPY[o.style] || CANOPY.oak;
-    const color = cols[rng.int(0, cols.length - 1)];
     const r = o.canopyRadius;
+    inst.add('trunk').push({ x, y: base - 0.1, z, sx: Math.max(o.trunkRadius * 1.25, r * 0.07), sy: o.canopyY + 0.1, rot, color: TRUNK[o.style] || TRUNK.default });
+    const color = pick(CANOPY[o.style] || CANOPY.oak, rng);
     if (o.style === 'pine') {
-      const h = r * 3.3;
-      inst.add('cone', GEO.cone, flat()).push({ x, y: base + o.canopyY + r * 0.25, z, sx: r, sy: h, sz: r, rot, color });
-    } else {
-      const squash = o.style === 'mesquite' ? 0.55 : o.style === 'scrub' ? 0.7 : 0.9;
-      inst.add('round', GEO.round, flat()).push({ x, y: base + o.canopyY, z, sx: r, sy: r * squash, sz: r, rot, color });
+      // the tiers hang from above the ball's canopy sphere down past its lower edge
+      inst.add('crown-pine', { shadow: true }).push({ x, y: base + o.canopyY + r * 0.25, z, sx: r, sy: r * 1.02, rot, color });
+      return;
     }
+    let name = `crown-${o.style}`;
+    if (o.style === 'oak' || o.style === 'beech') name = tier === 'hi' ? name : tier === 'lo' ? `${name}-lo` : 'crown-far';
+    else if (!['birch', 'orchard', 'scrub', 'mesquite'].includes(o.style)) name = tier === 'min' ? 'crown-far' : 'crown-oak-lo';
+    // wind-shaped scrub leans the way the wind blows
+    inst.add(name).push({ x, y: base + o.canopyY, z, sx: r, sy: r, rot: o.style === 'scrub' ? windRot + rng.range(-0.25, 0.25) : rot, color });
   } else if (o.kind === 'rock') {
-    const cols = ROCK[setting] || ROCK.parkland;
-    const color = cols[rng.int(0, cols.length - 1)];
-    if (o.style === 'spire') inst.add('spire', GEO.spire, flat()).push({ x, y: base - 0.3, z, sx: o.radius, sy: o.height + 0.3, sz: o.radius, rot, color });
-    else inst.add('rock', GEO.rock, flat()).push({ x, y: base + o.height * 0.32, z, sx: o.radius, sy: o.height * 0.68, sz: o.radius * rng.range(0.8, 1), rot, color });
+    const color = pick(ROCK[setting] || ROCK.parkland, rng);
+    if (o.style === 'spire') inst.add('spire').push({ x, y: base - 0.4, z, sx: o.radius, sy: o.height + 0.4, rot, color });
+    else if (o.style === 'slab') inst.add('slab').push({ x, y: base + o.height * 0.25, z, sx: o.radius, sy: o.height * 1.3, sz: o.radius, rot, color });
+    else inst.add('rock').push({ x, y: base + o.height * 0.3, z, sx: o.radius, sy: o.height * 0.7, sz: o.radius * rng.range(0.82, 1), rot, color });
   } else {
-    const cols = BUSH[o.style] || BUSH.shrub;
-    inst.add('bush', GEO.bush, flat()).push({ x, y: base + o.height * 0.4, z, sx: o.radius, sy: o.height * 0.62, sz: o.radius, rot, color: cols[rng.int(0, cols.length - 1)] });
+    const name = o.style === 'gorse' ? 'bush-gorse' : o.style === 'sage' ? 'bush-sage' : 'bush-shrub';
+    const k = rng.range(0.88, 1.1);
+    inst.add(name).push({ x, y: base + o.height * 0.42, z, sx: o.radius, sy: o.height * 0.7, sz: o.radius, rot, color: _c.setScalar(k).getStyle() });
   }
 }
 
 // ---------- land beyond the hole ----------
 
-function makeApron(course, hole, terrain) {
+function makeApron(course, hole, terrain, seaLevel) {
   const theme = course.theme;
   const b = hole.bounds;
   const kind = theme.backdrop;
@@ -148,49 +119,51 @@ function makeApron(course, hole, terrain) {
     if (d < 0.01) return edge;
     const n = 0.5 + 0.5 * fbm(x / 46 + seed, z / 46, 5);
     const n1 = 0.5 + 0.5 * fbm(x / 270 + seed, z / 270, 9);
-    if (kind === 'mesa') return edge + 15 * smoothstep(0, 80, d) * (0.5 + 0.5 * n) + 75 * smoothstep(140, 700, d) * (0.25 + 0.75 * n1);
+    if (kind === 'mesa') {
+      // rock walls in steps: each cliff line wanders, with benches between
+      const w = d + 26 * fbm(x / 70 + seed, z / 70, 13) + 9 * fbm(x / 19, z / 19 + seed, 17);
+      const cliffs = 13 * smoothstep(14, 24, w) + 20 * smoothstep(62, 76, w) + 26 * smoothstep(150, 172, w) + 34 * smoothstep(300, 330, w);
+      return edge + cliffs * (0.55 + 0.45 * n1) + 3 * smoothstep(0, 60, d) * n + 40 * smoothstep(350, 1100, d) * n1;
+    }
     if (kind === 'sea') {
+      // where the edge of the hole is already under the sea, the sea goes on: no land may rise out of it
+      if (edge < seaLevel + 0.15) return Math.min(edge, seaLevel - 0.6) - 3 * smoothstep(0, 120, d);
       const toSea = smoothstep(-0.3, 0.5, (dx * seaX + dz * seaZ) / d);
-      const land = 3.5 * smoothstep(4, 60, d) * n + 9 * smoothstep(200, 800, d) * n1;
-      const sea = (-edge - 3) * smoothstep(25, 220, d);
+      const dunes = 5.5 * smoothstep(4, 60, d) * n * (0.6 + 0.8 * Math.abs(fbm(x / 23, z / 31 + seed, 3)));
+      const land = dunes + 11 * smoothstep(200, 800, d) * n1;
+      const sea = (seaLevel - 3.5 - edge) * smoothstep(20, 200, d);
       return edge + land + (sea - land) * toSea;
     }
-    return edge + 5 * smoothstep(8, 120, d) * n + 26 * smoothstep(120, 700, d) * (0.35 + 0.65 * n1);
+    return edge + 6 * smoothstep(8, 120, d) * n + 30 * smoothstep(120, 700, d) * (0.3 + 0.7 * n1);
   }
 
   // perimeter with outward directions; corners get a small fan
   const per = [];
-  const step = 8;
+  const step = 6;
   const edge = (x0, z0, x1, z1, ox, oz) => {
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / step));
     for (let i = 0; i <= n; i++) per.push([x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n, ox, oz]);
   };
-  const fan = (x, z, a0) => { for (const t of [0.25, 0.5, 0.75]) { const a = a0 + (t * Math.PI) / 2; per.push([x, z, Math.cos(a), Math.sin(a)]); } };
+  const fan = (x, z, a0) => { for (const t of [0.2, 0.4, 0.6, 0.8]) { const a = a0 + (t * Math.PI) / 2; per.push([x, z, Math.cos(a), Math.sin(a)]); } };
   // clockwise seen from above with +Z down the page: north edge west to east, then east, south, west
   edge(b.minX, b.minZ, b.maxX, b.minZ, 0, -1); fan(b.maxX, b.minZ, -Math.PI / 2);
   edge(b.maxX, b.minZ, b.maxX, b.maxZ, 1, 0); fan(b.maxX, b.maxZ, 0);
   edge(b.maxX, b.maxZ, b.minX, b.maxZ, 0, 1); fan(b.minX, b.maxZ, Math.PI / 2);
   edge(b.minX, b.maxZ, b.minX, b.minZ, -1, 0); fan(b.minX, b.minZ, Math.PI);
 
-  const rings = [0, 7, 28, 75, 170, 380, 800, 1500];
+  const rings = kind === 'mesa' ? [0, 6, 13, 20, 28, 40, 56, 68, 82, 110, 145, 165, 185, 240, 300, 335, 420, 600, 900, 1500]
+    : [0, 6, 16, 30, 50, 78, 115, 170, 250, 380, 560, 800, 1150, 1600];
   const P = per.length, K = rings.length;
-  const pos = new Float32Array(P * K * 3), col = new Float32Array(P * K * 3);
-  const near = new THREE.Color(theme.colors.rough), far = new THREE.Color(theme.colors.far), bed = new THREE.Color(theme.colors.waterBed), fogc = new THREE.Color(theme.fog.color);
-  const c = new THREE.Color();
+  const pos = new Float32Array(P * K * 3);
   for (let i = 0; i < P; i++) {
     const [x0, z0, ox, oz] = per[i];
     for (let k = 0; k < K; k++) {
       const x = x0 + ox * rings[k], z = z0 + oz * rings[k];
-      let y = k === 0 ? terrain.heightAt(x0, z0) - 0.35 : heightAt(x, z);
+      // the first ring sits just under the edge of the ground mesh so no gap can open between the two
+      let y = k === 0 ? terrain.heightAt(x0, z0) - 0.2 : heightAt(x, z);
       if (k === K - 1) y -= 30;
       const o = (i * K + k) * 3;
       pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
-      c.copy(near).lerp(far, smoothstep(0, 140, rings[k]));
-      const shade = 0.88 + 0.24 * (0.5 + 0.5 * fbm(x / 60, z / 60, 21));
-      c.multiplyScalar(shade);
-      if (kind === 'sea' && y < 0.4) c.copy(bed);
-      c.lerp(fogc, 0.35 * smoothstep(500, 1500, rings[k]));
-      col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
     }
   }
   const idx = [];
@@ -203,71 +176,28 @@ function makeApron(course, hole, terrain) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: kind === 'mesa' });
+  const mat = createGroundMaterial(course, hole, null, { apron: true, seaLevel });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'apron';
   mesh.receiveShadow = false;
   return { mesh, heightAt, geo, mat, triangles: idx.length / 3 };
 }
 
-// ---------- sky ----------
+// ---------- small textures ----------
 
-function makeSky(theme) {
-  const geo = new THREE.SphereGeometry(2400, 24, 14);
-  const pos = geo.attributes.position;
-  const col = new Float32Array(pos.count * 3);
-  const top = new THREE.Color(theme.sky.top), hor = new THREE.Color(theme.sky.horizon), bot = new THREE.Color(theme.sky.bottom), c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const t = pos.getY(i) / 2400;
-    if (t >= 0) c.copy(hor).lerp(top, Math.pow(t, 0.55)); else c.copy(hor).lerp(bot, Math.min(1, -t * 4));
-    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'sky';
-  mesh.renderOrder = -10;
-  mesh.frustumCulled = false;
-  return { mesh, geo, mat };
-}
-
-function radialTexture(inner, outer) {
+function boardTexture(lines, { w = 256, h = 192, bg = '#f4f1e6', fg = '#16301f', frame = '#243b2a' } = {}) {
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
+  cv.width = w; cv.height = h;
   const ctx = cv.getContext('2d');
-  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, inner); g.addColorStop(0.18, inner); g.addColorStop(1, outer);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = frame; ctx.lineWidth = 8; ctx.strokeRect(6, 6, w - 12, h - 12);
+  ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  lines.forEach(([text, size, y]) => { ctx.font = `bold ${size}px sans-serif`; ctx.fillText(String(text), w / 2, y); });
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function rippleTexture(color) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 256;
-  const ctx = cv.getContext('2d');
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, 256, 256);
-  const rng = createRng(77);
-  for (let i = 0; i < 150; i++) {
-    const x = rng.next() * 256, y = rng.next() * 256, w = 10 + rng.next() * 34;
-    ctx.strokeStyle = i % 3 ? 'rgba(255,255,255,0.16)' : 'rgba(0,20,40,0.14)';
-    ctx.lineWidth = 1 + rng.next() * 1.5;
-    for (const [ox, oy] of [[0, 0], [256, 0], [-256, 0], [0, 256], [0, -256]]) {
-      ctx.beginPath();
-      ctx.moveTo(x + ox - w / 2, y + oy);
-      ctx.quadraticCurveTo(x + ox, y + oy - 3, x + ox + w / 2, y + oy);
-      ctx.stroke();
-    }
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -290,11 +220,14 @@ function signTexture(labels) {
 
 function makeFlag(color) {
   const group = new THREE.Group();
-  const poleGeo = new THREE.CylinderGeometry(0.022, 0.022, 2.2, 6); poleGeo.translate(0, 1.1, 0);
-  const poleMat = new THREE.MeshLambertMaterial({ color: '#f6f2df' });
+  const stick = new THREE.CylinderGeometry(0.014, 0.016, 2.15, 6); stick.translate(0, 1.075, 0);
+  const knobGeo = new THREE.SphereGeometry(0.03, 8, 6); knobGeo.translate(0, 2.17, 0);
+  const poleGeo = mergeGeometries([stick, knobGeo]);
+  stick.dispose(); knobGeo.dispose();
+  const poleMat = new THREE.MeshLambertMaterial({ color: '#f8f5e6', emissive: '#55524a' });
   const pole = new THREE.Mesh(poleGeo, poleMat); pole.castShadow = true;
-  const clothGeo = new THREE.PlaneGeometry(0.72, 0.44, 6, 2); clothGeo.translate(0.36, 1.96, 0);
-  const clothMat = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  const clothGeo = new THREE.PlaneGeometry(0.66, 0.42, 8, 3); clothGeo.translate(0.33 + 0.014, 1.92, 0);
+  const clothMat = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, emissive: color, emissiveIntensity: 0.4 });
   const cloth = new THREE.Mesh(clothGeo, clothMat); cloth.castShadow = true;
   const rest = clothGeo.attributes.position.array.slice();
   group.add(pole, cloth);
@@ -303,206 +236,272 @@ function makeFlag(color) {
     wave(t, speed) {
       const p = clothGeo.attributes.position;
       const lift = Math.min(1, speed / 4);            // hangs when calm
-      const amp = 0.03 + 0.03 * Math.min(1, speed / 8), w = 3 + speed * 1.1;
+      const amp = 0.025 + 0.035 * Math.min(1, speed / 8), w = 3 + speed * 1.1;
       for (let i = 0; i < p.count; i++) {
-        const x = rest[i * 3], y = rest[i * 3 + 1];
-        const droop = (1 - lift) * x * 0.75;
-        p.setXYZ(i, x * (1 - 0.3 * (1 - lift)), y - droop, Math.sin(x * 9 - t * w) * amp * (x / 0.72) * (0.4 + lift));
+        const x = rest[i * 3] - 0.014, y = rest[i * 3 + 1];
+        const k = x / 0.66;
+        const droop = (1 - lift) * x * 0.8;
+        p.setXYZ(i, 0.014 + x * (1 - 0.3 * (1 - lift)), y - droop + Math.sin(x * 7 - t * w * 0.7) * amp * 0.4 * k, Math.sin(x * 9 - t * w) * amp * k * (0.4 + lift));
       }
       p.needsUpdate = true;
+      clothGeo.computeVertexNormals();
     },
   };
 }
 
 // ---------- the whole scene round one hole ----------
 
-export function buildScenery(course, hole, terrain, { groundY }) {
+export function buildScenery(course, hole, terrain, { groundY, ground, sunDir }) {
   const theme = course.theme;
+  const look = lookOf(course);
   const group = new THREE.Group();
   group.name = 'scenery';
   const disposables = [];
   const rng = createRng(hashSeed(`scenery:${course.id}:${hole.number}`));
   const b = hole.bounds;
+  const setting = course.setting;
   let triangles = 0;
+  const inBounds = (x, z, pad = 0) => x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad;
 
-  // sky, sun disc, clouds
-  const sky = makeSky(theme);
-  disposables.push(sky.geo, sky.mat);
+  // sky
+  const sky = makeSky(theme, look, sunDir);
   const skyGroup = new THREE.Group();
   skyGroup.add(sky.mesh);
-  const sunBear = theme.sun.bearingDeg - (hole.routing ? hole.routing.bearingDeg : 0);
-  const sd = bearingToDir(sunBear), el = (theme.sun.elevDeg * Math.PI) / 180;
-  const sunDir = new THREE.Vector3(sd[0] * Math.cos(el), Math.sin(el), sd[1] * Math.cos(el)).normalize();
-  const sunTex = radialTexture('rgba(255,250,230,1)', 'rgba(255,240,200,0)');
-  const sunMat = new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, depthTest: true, transparent: true });
-  const sun = new THREE.Sprite(sunMat);
-  sun.scale.set(420, 420, 1);
-  sun.position.copy(sunDir).multiplyScalar(2200);
-  sun.renderOrder = -9;
-  skyGroup.add(sun);
-  disposables.push(sunTex, sunMat);
-  const cloudGeo = jitter(new THREE.IcosahedronGeometry(1, 1), 0.2, 'cloud');
-  const cloudMat = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false, transparent: true, opacity: 0.9, depthWrite: false });
-  const nCloud = theme.clouds || 0;
-  const clouds = new THREE.InstancedMesh(cloudGeo, cloudMat, Math.max(1, nCloud * 3));
-  let ci = 0;
-  for (let i = 0; i < nCloud; i++) {
-    const a = rng.range(0, Math.PI * 2), r = rng.range(700, 1900), y = rng.range(380, 620);
-    for (let k = 0; k < 3; k++) {
-      _p.set(Math.cos(a) * r + rng.range(-90, 90), y + rng.range(-15, 15), Math.sin(a) * r + rng.range(-60, 60));
-      _s.set(rng.range(90, 170), rng.range(16, 28), rng.range(60, 110));
-      _q.setFromAxisAngle(Y, rng.range(0, 3));
-      clouds.setMatrixAt(ci++, _m.compose(_p, _q, _s));
-    }
-  }
-  clouds.count = ci;
-  clouds.frustumCulled = false;
-  clouds.renderOrder = -8;
-  skyGroup.add(clouds);
-  disposables.push(cloudGeo, cloudMat);
   group.add(skyGroup);
+  disposables.push(sky);
+
+  // sea level, if this hole has sea
+  let seaLevel = 0, hasSea = theme.backdrop === 'sea';
+  for (const w of hole.water) if (w.sea) seaLevel = w.level;
 
   // land outside the bounds
-  const apron = makeApron(course, hole, terrain);
+  const apron = makeApron(course, hole, terrain, seaLevel);
   group.add(apron.mesh);
   disposables.push(apron.geo, apron.mat);
   triangles += apron.triangles;
+  const landY = (x, z) => (inBounds(x, z) ? groundY(x, z) : apron.heightAt(x, z));
 
   // water
-  const ripple = rippleTexture(theme.colors.water);
-  disposables.push(ripple);
-  const waterMats = [];
-  const waterMat = (repeat) => {
-    const map = ripple.clone();
-    map.needsUpdate = true;
-    map.repeat.set(repeat, repeat);
-    const m = new THREE.MeshPhongMaterial({ color: '#ffffff', map, transparent: true, opacity: 0.86, shininess: 70, specular: new THREE.Color('#8fa7b5'), side: THREE.DoubleSide });
-    waterMats.push(m); disposables.push(m, map);
-    return m;
-  };
-  let seaLevel = null;
+  const water = makeWaterMaterial(theme, look, sunDir, ground.maps, { sea: false });
+  const seaWater = hasSea ? makeWaterMaterial(theme, look, sunDir, ground.maps, { sea: true }) : null;
+  disposables.push(water);
+  if (seaWater) disposables.push(seaWater);
+  const ponds = [];
   hole.water.forEach((w, i) => {
-    if (w.dry) return;
-    if (w.sea) { seaLevel = w.level; return; }
+    if (w.dry || w.sea) return;
     const contour = w.polygon.map((p) => new THREE.Vector2(p[0], p[1]));
     const faces = THREE.ShapeUtils.triangulateShape(contour, []);
-    const pos = new Float32Array(w.polygon.length * 3), uv = new Float32Array(w.polygon.length * 2);
+    const pos = new Float32Array(w.polygon.length * 3);
     w.polygon.forEach((p, k) => {
       pos[k * 3] = p[0]; pos[k * 3 + 1] = (w.follow ? terrain.waterLevelOf(i, p[0], p[1]) : w.level) + 0.02; pos[k * 3 + 2] = p[1];
-      uv[k * 2] = p[0] / 14; uv[k * 2 + 1] = p[1] / 14;
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(faces.flat());
-    geo.computeVertexNormals();
-    // the surface must face up whatever the winding
-    const nrm = geo.attributes.normal;
-    for (let k = 0; k < nrm.count; k++) nrm.setXYZ(k, 0, 1, 0);
-    const mesh = new THREE.Mesh(geo, waterMat(1));
-    mesh.name = 'water'; mesh.receiveShadow = true;
+    const mesh = new THREE.Mesh(geo, water.mat);
+    mesh.name = 'water'; mesh.renderOrder = 1;
     group.add(mesh); disposables.push(geo);
     triangles += faces.length;
+    if (!w.follow) ponds.push(w);
   });
-  if (theme.backdrop === 'sea') {
-    const geo = new THREE.PlaneGeometry(6000, 6000, 1, 1);
+  if (hasSea) {
+    const geo = new THREE.PlaneGeometry(7000, 7000, 1, 1);
     geo.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, waterMat(420));
-    mesh.position.set((b.minX + b.maxX) / 2, (seaLevel ?? 0) + 0.02, (b.minZ + b.maxZ) / 2);
-    mesh.name = 'sea'; mesh.receiveShadow = true;
+    const mesh = new THREE.Mesh(geo, seaWater.mat);
+    mesh.position.set((b.minX + b.maxX) / 2, seaLevel + 0.02, (b.minZ + b.maxZ) / 2);
+    mesh.name = 'sea'; mesh.renderOrder = 1;
     group.add(mesh); disposables.push(geo);
     triangles += 2;
   }
 
-  // trees, rocks, bushes that the ball can hit
+  // ---- how much detail fits: the ground mesh of a long hole leaves less room (SPEC: 150 000 triangles a hole)
+  const nBig = terrain.obstacles.filter((o) => o.kind === 'tree' && (o.style === 'oak' || o.style === 'beech')).length;
+  // The ground mesh is most of a long hole. Everything else gets 30 000 triangles (more on a short hole, up to 100 000 in all), and never past the limit.
+  const cap = Math.min(MAX_SCENE_TRIANGLES * 0.955, Math.max(ground.triangles + 30000, 100000));
+  const room = cap - ground.triangles - apron.triangles - 7000 - terrain.obstacles.length * 85;
+  const tier = room > nBig * 120 + 9000 ? 'hi' : room > nBig * 60 + 6000 ? 'lo' : 'min';
   const inst = instancer(group, disposables);
-  for (const o of terrain.obstacles) addObstacle(inst, o, o.base, course.setting, rng);
+  const windRot = Math.atan2(-bearingToDir(hole.wind.dirDeg)[1], bearingToDir(hole.wind.dirDeg)[0]);
 
-  // decoration outside the bounds, and grass tufts on links
+  // trees, rocks, bushes that the ball can hit
+  for (const o of terrain.obstacles) addObstacle(inst, o, o.base, setting, rng, tier, windRot);
+
+  // ---- decoration outside the bounds
   const decor = theme.decor || { n: 0 };
-  const outside = () => {
-    // a point in the band outside the bounds
+  const outside = (reach = 260) => {
     for (let t = 0; t < 20; t++) {
-      const x = rng.range(b.minX - 260, b.maxX + 260), z = rng.range(b.minZ - 260, b.maxZ + 260);
-      if (x > b.minX - 4 && x < b.maxX + 4 && z > b.minZ - 4 && z < b.maxZ + 4) continue;
+      const x = rng.range(b.minX - reach, b.maxX + reach), z = rng.range(b.minZ - reach, b.maxZ + reach);
+      if (inBounds(x, z, 4)) continue;
       const y = apron.heightAt(x, z);
-      if (theme.backdrop === 'sea' && y < 0.8) continue;
+      if (hasSea && y < seaLevel + 0.9) continue;
       return [x, y, z];
     }
     return null;
   };
+  const budget = () => cap - ground.triangles - triangles - inst.count() - 4500;
   if (decor.kind === 'tree') {
-    for (let i = 0; i < decor.n; i++) {
-      const p = outside(); if (!p) continue;
-      const pine = rng.next() < 0.3, r = rng.range(3.5, 6), h = rng.range(4, 7);
-      const color = CANOPY.apron[rng.int(0, CANOPY.apron.length - 1)];
-      inst.add('trunk', GEO.trunk, flat()).push({ x: p[0], y: p[1], z: p[2], sx: 0.4, sy: h + r * 0.6, sz: 0.4, color: TRUNK.default });
-      if (pine) inst.add('cone', GEO.cone, flat()).push({ x: p[0], y: p[1] + h + r * 1.2, z: p[2], sx: r * 0.6, sy: r * 2.6, sz: r * 0.6, color: CANOPY.pine[i % 3] });
-      else inst.add('roundFar', GEO.roundFar, flat(), { shadow: false }).push({ x: p[0], y: p[1] + h + r * 0.6, z: p[2], sx: r, sy: r * 0.9, sz: r, rot: rng.range(0, 6), color });
+    // a wood all round: thick near the hole, thinning with distance
+    const each = triangleCount(model('crown-far')) + triangleCount(model('trunk')) * 0.5;
+    const n = Math.max(40, Math.min(decor.n + (hole.targets ? 0 : 160), Math.floor(budget() / each)));
+    for (let i = 0; i < n; i++) {
+      const p = outside(i % 3 ? 110 : 300); if (!p) continue;
+      const pine = rng.next() < 0.22, r = rng.range(3.8, 6.6), h = rng.range(4, 7.5);
+      const near = inBounds(p[0], p[2], 130);
+      if (near || pine) inst.add('decor-trunk', { model: 'trunk', shadow: false }).push({ x: p[0], y: p[1] - 0.2, z: p[2], sx: 0.45, sy: h + r * 0.6, color: TRUNK.default });
+      if (pine) inst.add('decor-pine', { model: 'crown-pine', shadow: false }).push({ x: p[0], y: p[1] + h + r * 0.7, z: p[2], sx: r * 0.62, sy: r * 0.9, rot: rng.range(0, 6), color: pick(CANOPY.pine, rng) });
+      else inst.add('crown-far', { shadow: false }).push({ x: p[0], y: p[1] + h + r * 0.5, z: p[2], sx: r, sy: r * rng.range(0.85, 1.1), rot: rng.range(0, 6), color: pick(CANOPY.far, rng) });
     }
   } else if (decor.kind === 'rock') {
-    for (let i = 0; i < decor.n; i++) {
-      const p = outside(); if (!p) continue;
-      const color = ROCK.canyon[rng.int(0, ROCK.canyon.length - 1)];
-      if (rng.next() < 0.18) { const r = rng.range(2.5, 5), h = rng.range(8, 20); inst.add('spire', GEO.spire, flat()).push({ x: p[0], y: p[1] - 1, z: p[2], sx: r, sy: h, sz: r, rot: rng.range(0, 6), color }); } else { const r = rng.range(1.5, 5); inst.add('rock', GEO.rock, flat()).push({ x: p[0], y: p[1] + r * 0.2, z: p[2], sx: r, sy: r * rng.range(0.5, 0.9), sz: r, rot: rng.range(0, 6), color }); }
+    const n = Math.min(decor.n, Math.floor(budget() / 40));
+    for (let i = 0; i < n; i++) {
+      const p = outside(240); if (!p) continue;
+      const color = pick(ROCK.canyon, rng), u = rng.next();
+      if (u < 0.14) { const r = rng.range(2.5, 5), h = rng.range(9, 22); inst.add('hoodoo', { shadow: false }).push({ x: p[0], y: p[1] - 1, z: p[2], sx: r, sy: h, rot: rng.range(0, 6), color }); }
+      else if (u < 0.75) { const r = rng.range(1.5, 5); inst.add('rock-far', { shadow: false }).push({ x: p[0], y: p[1] + r * 0.2, z: p[2], sx: r, sy: r * rng.range(0.5, 0.9), rot: rng.range(0, 6), color }); }
+      else if (u < 0.9) inst.add('bush-sage', { shadow: false }).push({ x: p[0], y: p[1] + 0.35, z: p[2], sx: rng.range(0.8, 1.4), sy: rng.range(0.6, 0.9), rot: rng.range(0, 6), color: '#ffffff' });
+      else { const h = rng.range(3.5, 6); inst.add('decor-cactus', { model: 'cactus', shadow: false }).push({ x: p[0], y: p[1], z: p[2], sx: 0.32, sy: h, sz: 0.32, rot: rng.range(0, 6), color: '#4f8448' }); }
     }
-    // far mesas on the skyline
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + rng.range(-0.15, 0.15), d = rng.range(520, 1150);
-      const x = (b.minX + b.maxX) / 2 + Math.cos(a) * (d + (b.maxX - b.minX) / 2), z = (b.minZ + b.maxZ) / 2 + Math.sin(a) * (d + (b.maxZ - b.minZ) / 2);
-      const r = rng.range(70, 190);
-      inst.add('mesa', GEO.mesa, flat(), { shadow: false }).push({ x, y: apron.heightAt(x, z) - 25, z, sx: r, sy: rng.range(90, 170), sz: r * rng.range(0.6, 1), rot: rng.range(0, 6), color: ROCK.canyon[i % 4] });
+    // dry grass clumps on the desert floor, inside the hole and out
+    const tn = Math.min(700, Math.floor(budget() / 8));
+    for (let i = 0; i < tn; i++) {
+      const x = rng.range(b.minX, b.maxX), z = rng.range(b.minZ, b.maxZ);
+      const s = terrain.surfaceAt(x, z);
+      if (s !== 'rough' && s !== 'waste') continue;
+      const k = rng.range(0.5, 1.0);
+      inst.add('tuft-desert', { shadow: false, smooth: true }).push({ x, y: groundY(x, z) - 0.03, z, sx: 0.8 * k, sy: 0.7 * k, rot: rng.range(0, 6), color: rng.next() < 0.3 ? '#c9d0a0' : '#ffffff' });
     }
-  } else if (decor.kind === 'grass') {
+  }
+  if (look.tuft) {
+    // marram grass: on the dunes, in the rough away from the line of play, and on the land outside
     const path = hole.centerline;
-    for (let i = 0; i < decor.n; i++) {
+    const tn = Math.min(look.tuft.n, Math.floor(budget() / 8));
+    for (let i = 0; i < tn; i++) {
       let x, y, z;
-      if (i % 3 === 0) { const p = outside(); if (!p) continue; [x, y, z] = p; } else {
+      if (i % 4 === 0) { const p = outside(140); if (!p) continue; [x, y, z] = p; } else {
         x = rng.range(b.minX, b.maxX); z = rng.range(b.minZ, b.maxZ);
         if (terrain.surfaceAt(x, z) !== 'rough') continue;
-        if (distToPolygonEdge(x, z, path) < 22) continue;
+        if (distToPolygonEdge(x, z, path) < 19) continue;
         y = groundY(x, z);
       }
-      const s = rng.range(0.5, 1.0);
-      inst.add('tuft', GEO.tuft, () => new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide }), { shadow: false }).push({ x, y: y - 0.05, z, sx: 0.5 * s, sy: 0.9 * s, sz: 0.5 * s, rot: rng.range(0, 6), color: i % 2 ? decor.color : '#a39a58' });
+      const k = rng.range(look.tuft.h[0], look.tuft.h[1]);
+      inst.add('tuft-marram', { shadow: false, smooth: true }).push({ x, y: y - 0.04, z, sx: 0.9 * k, sy: k, rot: rng.range(0, 6), tilt: 0, color: rng.next() < 0.35 ? '#e3ecc0' : '#ffffff' });
     }
   }
-
-  // out of bounds stakes
-  for (const poly of hole.ob) {
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i], c = poly[(i + 1) % poly.length];
-      const len = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.floor(len / 12);
-      for (let k = 0; k <= n; k++) {
-        const x = a[0] + ((c[0] - a[0]) * k) / (n + 1), z = a[1] + ((c[1] - a[1]) * k) / (n + 1);
-        if (x <= b.minX + 0.5 || x >= b.maxX - 0.5 || z <= b.minZ + 0.5 || z >= b.maxZ - 0.5) continue;
-        inst.add('stake', GEO.stake, flat(), { shadow: false }).push({ x, y: groundY(x, z), z, sx: 1, sy: 1.1, sz: 1, color: '#f7f7f2' });
+  // reeds and lily pads round the ponds
+  for (const w of ponds) {
+    const poly = w.polygon;
+    let per = 0;
+    for (let i = 0; i < poly.length; i++) { const a = poly[i], c = poly[(i + 1) % poly.length]; per += Math.hypot(c[0] - a[0], c[1] - a[1]); }
+    if (look.reeds) {
+      const n = Math.min(220, Math.round(per / 0.9));
+      const clump = rng.range(0, 10);
+      for (let i = 0; i < n; i++) {
+        const t = rng.next() * poly.length, k = Math.floor(t), f = t - k;
+        // reeds grow in stands, not as an even fringe
+        if (Math.sin(t * 1.7 + clump) + 0.4 * Math.sin(t * 5.1) < 0.15) continue;
+        const a = poly[k], c = poly[(k + 1) % poly.length];
+        const ex = c[0] - a[0], ez = c[1] - a[1], el = Math.hypot(ex, ez) || 1;
+        const inward = pointInPolygon(a[0] + ex * 0.5 - (ez / el) * 0.5, a[1] + ez * 0.5 + (ex / el) * 0.5, poly) ? 1 : -1;
+        const off = rng.range(-0.3, 1.5) * inward;
+        const x = a[0] + ex * f - (ez / el) * off, z = a[1] + ez * f + (ex / el) * off;
+        if (!inBounds(x, z)) continue;
+        const h = rng.range(1.1, 1.9);
+        inst.add('tuft-reed', { shadow: false, smooth: true }).push({ x, y: Math.min(groundY(x, z), w.level) - 0.05, z, sx: 0.7, sy: h, rot: rng.range(0, 6), color: '#ffffff' });
+      }
+    }
+    if (look.pads) {
+      const n = Math.min(60, Math.round(per / 3));
+      let cx = 0, cz = 0;
+      for (const p of poly) { cx += p[0]; cz += p[1]; }
+      cx /= poly.length; cz /= poly.length;
+      for (let i = 0; i < n; i++) {
+        const p = poly[rng.int(0, poly.length - 1)], f = rng.range(0.12, 0.42);
+        const x = p[0] + (cx - p[0]) * f + rng.range(-1.5, 1.5), z = p[1] + (cz - p[1]) * f + rng.range(-1.5, 1.5);
+        if (!pointInPolygon(x, z, poly) || distToPolygonEdge(x, z, poly) < 1.2) continue;
+        const s = rng.range(0.22, 0.42);
+        inst.add('pad', { shadow: false, smooth: true }).push({ x, y: w.level + 0.035, z, sx: s, sy: 1, sz: s, rot: rng.range(0, 6), color: rng.next() < 0.5 ? '#4d8a3e' : '#5d9a48' });
       }
     }
   }
 
-  // tee markers
+  // ---- stakes: white = out of bounds, red = penalty area (ponds, streams and dry washes)
+  const stakeRow = (poly, color, gap, closed = true) => {
+    const m = closed ? poly.length : poly.length - 1;
+    let carry = 0;
+    for (let i = 0; i < m; i++) {
+      const a = poly[i], c = poly[(i + 1) % poly.length];
+      const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      let d = carry;
+      for (; d < len; d += gap) {
+        const x = a[0] + ((c[0] - a[0]) * d) / len, z = a[1] + ((c[1] - a[1]) * d) / len;
+        if (x <= b.minX + 0.5 || x >= b.maxX - 0.5 || z <= b.minZ + 0.5 || z >= b.maxZ - 0.5) continue;
+        inst.add('stake', { shadow: false }).push({ x, y: groundY(x, z) - 0.05, z, sx: 1, sy: color === '#f7f7f2' ? 1.15 : 0.8, color });
+      }
+      carry = d - len;
+    }
+  };
+  for (const poly of hole.ob) stakeRow(poly, '#f7f7f2', 12);
+  for (const w of hole.water) if (!w.sea) stakeRow(w.polygon, '#d8402c', w.follow ? 16 : 11);
+  // the edge of the hole rectangle is out of bounds too: a line of white stakes marks it, except in the sea
   {
-    const t = hole.tees[0].pos, n = hole.centerline[1];
-    const len = Math.hypot(n[0] - t[0], n[1] - t[1]) || 1;
-    const dx = (n[0] - t[0]) / len, dz = (n[1] - t[1]) / len;
-    const geo = new THREE.SphereGeometry(0.11, 10, 8), mat = new THREE.MeshLambertMaterial({ color: course.setting === 'canyon' ? '#d7572f' : course.setting === 'links' ? '#f2efe2' : '#2f6fd0' });
-    disposables.push(geo, mat);
-    const half = hole.targets ? 9 : 2.4;
-    for (const s of [-1, 1]) {
-      const x = t[0] - dz * s * half - dx * 0.4, z = t[1] + dx * s * half - dz * 0.4;
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, groundY(x, z) + 0.1, z);
-      m.castShadow = true;
-      group.add(m);
+    const edge = [[b.minX + 0.6, b.minZ + 0.6], [b.maxX - 0.6, b.minZ + 0.6], [b.maxX - 0.6, b.maxZ - 0.6], [b.minX + 0.6, b.maxZ - 0.6]];
+    for (let i = 0; i < 4; i++) {
+      const a = edge[i], c = edge[(i + 1) % 4];
+      const len = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.round(len / 18);
+      for (let k = 0; k < n; k++) {
+        const x = a[0] + ((c[0] - a[0]) * k) / n, z = a[1] + ((c[1] - a[1]) * k) / n;
+        const s = terrain.surfaceAt(x, z);
+        if (s === 'water' || s === 'ob') continue;
+        inst.add('stake', { shadow: false }).push({ x, y: groundY(x, z) - 0.05, z, sx: 1.4, sy: 1.25, color: '#f7f7f2' });
+      }
     }
   }
 
-  // pins: cup and flag. The range has one on every target.
+  // ---- the tee: markers either side of the ball, and a sign with the hole number, par and length
+  const tee = hole.tees[0].pos, nextPt = hole.centerline[1];
+  const tl = Math.hypot(nextPt[0] - tee[0], nextPt[1] - tee[1]) || 1;
+  const tdx = (nextPt[0] - tee[0]) / tl, tdz = (nextPt[1] - tee[1]) / tl;
+  const faceTee = Math.atan2(-tdx, -tdz);            // a thing turned by this looks back down the line at the player
+  {
+    const half = hole.targets ? 10.5 : 2.6;
+    for (const s of [-1, 1]) {
+      const x = tee[0] - tdz * s * half - tdx * 0.35, z = tee[1] + tdx * s * half - tdz * 0.35;
+      inst.add(`marker-${look.markerShape}`).push({ x, y: groundY(x, z), z, sx: 1, sy: 1, rot: faceTee, color: look.marker });
+    }
+  }
+  if (!hole.targets) {
+    const x = tee[0] - tdz * -5.2 + tdx * 4.2, z = tee[1] + tdx * -5.2 + tdz * 4.2;
+    const H = 1.55, bw = 0.92, bh = 0.66, y = groundY(x, z);
+    const postGeo = signPost(H, bw, bh);
+    const postMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const post = new THREE.Mesh(postGeo, postMat);
+    post.position.set(x, y - 0.05, z); post.rotation.y = faceTee - 0.35; post.castShadow = true;
+    const tex = boardTexture([[hole.number, 92, 62], [`Par ${hole.par}`, 36, 126], [`${hole.lengthM} m`, 30, 162]]);
+    const faceGeo = new THREE.PlaneGeometry(bw, bh);
+    faceGeo.translate(0, H - bh / 2, 0.001);
+    const faceMat = new THREE.MeshBasicMaterial({ map: tex, color: '#e6e6e6' });   // not lit: it must be readable with the sun behind it
+    const face = new THREE.Mesh(faceGeo, faceMat);
+    post.add(face);
+    post.name = 'tee-sign';
+    group.add(post);
+    disposables.push(postGeo, postMat, tex, faceGeo, faceMat);
+    triangles += triangleCount(postGeo) + 2;
+  }
+
+  // ---- pins: cup and flag. The range has one on every target.
   const flags = [];
   const pins = hole.targets ? hole.targets.map((t) => t.pos) : [hole.pin];
-  const cupGeo = new THREE.CircleGeometry(HOLE_RADIUS, 16); cupGeo.rotateX(-Math.PI / 2);
-  const cupMat = new THREE.MeshBasicMaterial({ color: '#0c0f0c' });
+  // the cup: a dark disc with a white liner rim, one mesh
+  const cupGeo = (() => {
+    const disc = new THREE.CircleGeometry(HOLE_RADIUS, 16).toNonIndexed(), rim = new THREE.RingGeometry(HOLE_RADIUS, HOLE_RADIUS + 0.012, 16).toNonIndexed();
+    const tint = (g, v) => g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(v), 3));
+    tint(disc, 0.004); tint(rim, 0.85);
+    const g = mergeGeometries([disc, rim]);
+    disc.dispose(); rim.dispose();
+    g.rotateX(-Math.PI / 2);
+    return g;
+  })();
+  const cupMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   disposables.push(cupGeo, cupMat);
   const flagColors = ['#e3382c', '#f0c22e', '#2f6fd0', '#f2f2f2', '#e3382c'];
   pins.forEach((p, i) => {
@@ -510,7 +509,7 @@ export function buildScenery(course, hole, terrain, { groundY }) {
     const cup = new THREE.Mesh(cupGeo, cupMat);
     cup.position.set(p[0], y + 0.006, p[1]);
     group.add(cup);
-    const f = makeFlag(hole.targets ? flagColors[i % flagColors.length] : '#e3382c');
+    const f = makeFlag(hole.targets ? flagColors[i % flagColors.length] : look.flag);
     f.group.position.set(p[0], y, p[1]);
     f.pos = new THREE.Vector3(p[0], y, p[1]);
     group.add(f.group);
@@ -518,12 +517,12 @@ export function buildScenery(course, hole, terrain, { groundY }) {
     flags.push(f);
   });
 
-  // range: a distance board beside each target
+  // ---- range: a distance board beside each target, hitting bays along the tee line
   if (hole.targets) {
     const tex = signTexture(hole.targets.map((t) => t.distanceM));
     const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
     const postMat = new THREE.MeshLambertMaterial({ color: '#3a3a36' });
-    disposables.push(tex, mat, postMat);
+    const boards = [], posts = [];
     hole.targets.forEach((t, i) => {
       const w = 2.2 + t.distanceM / 50, h = w / 2;
       const geo = new THREE.PlaneGeometry(w, h);
@@ -532,25 +531,96 @@ export function buildScenery(course, hole, terrain, { groundY }) {
       const side = t.pos[0] > 0 ? 1 : -1;
       const x = t.pos[0] + side * (t.radiusM + w / 2 + 1.5), z = t.pos[1];
       const y = groundY(x, z);
-      const board = new THREE.Mesh(geo, mat);
-      board.position.set(x, y + h / 2 + 0.9, z);
-      group.add(board);
-      const postGeo = new THREE.BoxGeometry(0.12, h + 0.9, 0.12);
-      for (const s of [-1, 1]) { const post = new THREE.Mesh(postGeo, postMat); post.position.set(x + s * (w / 2 - 0.1), y + (h + 0.9) / 2, z - 0.07); group.add(post); }
-      disposables.push(geo, postGeo);
+      geo.translate(x, y + h / 2 + 0.9, z);
+      boards.push(geo);
+      for (const s of [-1, 1]) { const pg = new THREE.BoxGeometry(0.12, h + 0.9, 0.12); pg.translate(x + s * (w / 2 - 0.1), y + (h + 0.9) / 2, z - 0.07); posts.push(pg); }
       triangles += 2 + 24;
     });
+    const boardGeo = mergeGeometries(boards), postGeo = mergeGeometries(posts);
+    for (const g of [...boards, ...posts]) g.dispose();
+    group.add(new THREE.Mesh(boardGeo, mat), new THREE.Mesh(postGeo, postMat));
+    disposables.push(tex, mat, postMat, boardGeo, postGeo);
+    // bays: a mat and a divider rail for each, one mesh for the lot
+    const tb = hole.teeBox;
+    let x0 = Infinity, x1 = -Infinity;
+    for (const p of tb) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); }
+    const bays = 7, bw = (x1 - x0) / bays;
+    const posA = [], colA = [];
+    const quad = (ax, az, cx, cz, y, rgb) => { posA.push(ax, y, az, ax, y, cz, cx, y, cz, ax, y, az, cx, y, cz, cx, y, az); for (let k = 0; k < 6; k++) colA.push(...rgb); };
+    const box = (ax, az, cx, cz, y0, y1, rgb) => {
+      quad(ax, az, cx, cz, y1, rgb);
+      const side = (px, pz, qx, qz) => { posA.push(px, y0, pz, qx, y0, qz, qx, y1, qz, px, y0, pz, qx, y1, qz, px, y1, pz); for (let k = 0; k < 6; k++) colA.push(rgb[0] * 0.75, rgb[1] * 0.75, rgb[2] * 0.75); };
+      side(ax, az, cx, az); side(cx, az, cx, cz); side(cx, cz, ax, cz); side(ax, cz, ax, az);
+    };
+    const gy = groundY(tee[0], tee[1]);
+    for (let i = 0; i < bays; i++) {
+      const cx = x0 + (i + 0.5) * bw;
+      quad(cx - 0.85, tee[1] - 0.95, cx + 0.85, tee[1] + 0.95, gy + 0.004, i === Math.floor(bays / 2) ? [0.035, 0.13, 0.07] : [0.03, 0.1, 0.055]);     // mat, flush with the turf
+      quad(cx - 0.85, tee[1] + 0.95, cx + 0.85, tee[1] + 1.01, gy + 0.005, [0.85, 0.85, 0.8]);                                                    // white edge behind it
+      box(cx + 1.15, tee[1] + 0.3, cx + 1.45, tee[1] + 0.6, gy, gy + 0.2, [0.55, 0.42, 0.25]);                                                     // ball basket
+      quad(cx + 1.17, tee[1] + 0.32, cx + 1.43, tee[1] + 0.58, gy + 0.205, [0.95, 0.93, 0.8]);
+    }
+    for (let i = 0; i <= bays; i++) {
+      const x = x0 + i * bw;
+      box(x - 0.035, tee[1] - 0.9, x + 0.035, tee[1] + 1.1, gy, gy + 0.1, [0.8, 0.8, 0.74]);
+    }
+    const bayGeo = new THREE.BufferGeometry();
+    bayGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(posA), 3));
+    bayGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colA), 3));
+    bayGeo.computeVertexNormals();
+    const bayMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const bayMesh = new THREE.Mesh(bayGeo, bayMat);
+    bayMesh.name = 'bays'; bayMesh.receiveShadow = true;
+    group.add(bayMesh);
+    disposables.push(bayGeo, bayMat);
+    triangles += posA.length / 9;
+  }
+
+  // ---- landmarks: the same thing in the same place from every hole of a course
+  const marks = (LANDMARKS[setting] || []).slice();
+  if (setting === 'canyon') {
+    // a ring of buttes on the skyline, fixed in the course frame
+    const r2 = createRng(hashSeed(`skyline:${course.id}`));
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2 + r2.range(-0.15, 0.15), d = r2.range(1300, 2000);
+      marks.push({ kind: 'butte', pos: [-100 + Math.cos(a) * d, -40 + Math.sin(a) * d], scale: r2.range(0.8, 1.5) });
+    }
+  }
+  const r3 = createRng(hashSeed(`marks:${course.id}`));
+  for (const mk of marks) {
+    const [x, z] = setting === 'range' ? mk.pos : toHoleFrame(hole, mk.pos);
+    const k = mk.scale || 1, rot0 = r3.range(0, 6.28), tone = r3.next();
+    if (inBounds(x, z, 12)) continue;                 // never inside the playing area: nothing there could stop a ball
+    const y = apron.heightAt(x, z);
+    const roll = ((hole.routing ? hole.routing.bearingDeg : 0) * Math.PI) / 180;
+    if (mk.kind === 'butte') {
+      const r = 80 * k, h = (70 + 55 * tone) * k;
+      inst.add('butte', { shadow: false }).push({ x, y: y - 18, z, sx: r, sy: h, sz: r * (0.65 + 0.35 * tone), rot: rot0 - roll, color: ROCK.canyon[Math.floor(tone * 3.99)] });
+    } else if (mk.kind === 'stack') {
+      inst.add('stack', { shadow: false }).push({ x, y: seaLevel - 2, z, sx: 9 * k, sy: 26 * k, rot: rot0 - roll, color: '#8a8780' });
+    } else if (mk.kind === 'lighthouse') {
+      inst.add('lighthouse', { shadow: false }).push({ x, y: Math.max(y, seaLevel) - 1, z, sx: k, sy: k, rot: -roll, color: '#ffffff' });
+    } else if (mk.kind === 'arch') {
+      inst.add('arch', { shadow: false }).push({ x, y: y - 3, z, sx: k, sy: k, rot: 0.6 - roll, color: ROCK.canyon[1] });
+    } else {
+      const name = mk.kind === 'spire' ? 'church' : mk.kind;
+      if (hasSea && y < seaLevel + 0.5) continue;
+      inst.add(name, { shadow: false }).push({ x, y: y - 0.3, z, sx: k, sy: k, rot: (mk.rot || 0.4) - roll, color: '#ffffff' });
+    }
   }
 
   triangles += inst.build();
 
   let windX = 0, windZ = 0, windSpeed = 0, t = 0;
   return {
-    group, skyGroup, sunDir, triangles, flags,
+    group, skyGroup, sunDir, triangles, flags, tier, apronMat: apron.mat,
     setWind(wind) {
       const d = bearingToDir(wind.dirDeg);
       windX = d[0]; windZ = d[1]; windSpeed = wind.speed;
       for (const f of flags) f.group.rotation.y = Math.atan2(-d[1], d[0]);
+      sky.setWind(windX, windZ);
+      water.setWind(windX, windZ, windSpeed);
+      if (seaWater) seaWater.setWind(windX, windZ, windSpeed);
     },
     update(dt, camera) {
       t += dt;
@@ -561,12 +631,9 @@ export function buildScenery(course, hole, terrain, { groundY }) {
         const k = Math.min(4.5, Math.max(1, camera.position.distanceTo(f.pos) / 55));
         f.group.scale.setScalar(k);
       }
-      const drift = 0.012 + windSpeed * 0.006;
-      for (const m of waterMats) {
-        m.map.offset.x -= windX * drift * dt * (m.map.repeat.x > 10 ? 6 : 1);
-        m.map.offset.y -= windZ * drift * dt * (m.map.repeat.x > 10 ? 6 : 1);
-      }
-      clouds.rotation.y += dt * 0.0006 * (1 + windSpeed);
+      sky.update(dt, windSpeed);
+      water.update(dt, windSpeed);
+      if (seaWater) seaWater.update(dt, windSpeed);
     },
     dispose() { for (const d of disposables) d.dispose(); },
   };

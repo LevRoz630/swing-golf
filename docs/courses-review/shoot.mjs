@@ -84,6 +84,20 @@ for (const key of list) {
         p[1] = Math.max(p[1], terrain.heightAt(p[0], p[2]) + 0.5);
         cam.position.set(p[0], p[1], p[2]);
         cam.lookAt(pos[0] + dx * 8, ty, pos[2] + dz * 8);
+      } else if (view === 'fw' || view === 'haz') {
+        // extra views for checking detail: from the fairway toward the green, or over the first water or bunker
+        const line = hole.centerline, a = line[Math.max(0, line.length - 2)], b2 = line[line.length - 1];
+        let p = [a[0] + (b2[0] - a[0]) * 0.35, a[1] + (b2[1] - a[1]) * 0.35], look = b2;
+        if (view === 'haz') {
+          const w = hole.water.find((q) => !q.sea) || hole.water[0] || hole.bunkers[0];
+          if (w) { let cx = 0, cz = 0; for (const q of w.polygon) { cx += q[0]; cz += q[1]; } look = [cx / w.polygon.length, cz / w.polygon.length]; const d = Math.hypot(look[0] - tee[0], look[1] - tee[1]) || 1; p = [look[0] + ((tee[0] - look[0]) / d) * 22, look[1] + ((tee[1] - look[1]) / d) * 22]; }
+        }
+        const gy = terrain.heightAt(p[0], p[1]);
+        cam.position.set(p[0], gy + (view === 'haz' ? 5 : 2.2), p[1]);
+        cam.lookAt(look[0], terrain.heightAt(look[0], look[1]) + 0.5, look[1]);
+      } else if (view === 'fly') {
+        const pose = world.cameras.poses.flyover(terrain, hole, 0.45);
+        cam.position.set(...pose.position); cam.lookAt(...pose.target);
       } else if (view === 'far') {
         cam.position.set(30, ty + 9, -20);
         cam.lookAt(-5, ty, -150);

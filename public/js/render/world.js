@@ -4,84 +4,14 @@
 import * as THREE from 'three';
 import { BALL_RADIUS } from '../shared/constants.js';
 import { bearingToDir, pointInPolygon } from '../shared/geom.js';
-import { paintGroundTexture, drawHoleMap } from './holemap.js';
+import { drawHoleMap } from './holemap.js';
+import { buildGround } from './ground.js';
 import { buildScenery } from './scenery.js';
 import { createCameraRigs } from './cameras.js';
 
 const MAX_TRAIL_POINTS = 2048;
 const SHADOW_HALF = 75;          // half width of the shadowed area round the view, metres
 const BALL_MIN_PX = 2.6;         // a far ball is drawn at least this many pixels in radius
-
-// Ground mesh from the terrain grids. Same triangles as terrain.heightAt.
-function buildGround(course, hole, terrain) {
-  const { cell, sub, nx, nz, coarse, fineIdx, fine, fineCells } = terrain.grid;
-  const b = terrain.bounds;
-  const W = b.maxX - b.minX, D = b.maxZ - b.minZ;
-  const cw = nx + 1, s1 = sub + 1, subN = s1 * s1;
-  const nVert = cw * (nz + 1) + fineCells * subN;
-  const pos = new Float32Array(nVert * 3), nrm = new Float32Array(nVert * 3), uv = new Float32Array(nVert * 2), col = new Float32Array(nVert * 3);
-  const steep = course.theme.colors.steep || [1, 1, 1];
-  const H = terrain.heightAt;
-
-  const put = (v, x, y, z, eps, tint) => {
-    pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z;
-    const dx = (H(x + eps, z) - H(x - eps, z)) / (2 * eps), dz = (H(x, z + eps) - H(x, z - eps)) / (2 * eps);
-    const inv = 1 / Math.sqrt(dx * dx + 1 + dz * dz);
-    nrm[v * 3] = -dx * inv; nrm[v * 3 + 1] = inv; nrm[v * 3 + 2] = -dz * inv;
-    uv[v * 2] = (x - b.minX) / W; uv[v * 2 + 1] = 1 - (z - b.minZ) / D;
-    // steep ground (dune faces, canyon walls) takes the theme's slope tint
-    let t = 0;
-    if (tint) { const k = (1 - inv - 0.012) / 0.1; t = k < 0 ? 0 : k > 1 ? 1 : k; }
-    col[v * 3] = 1 + (steep[0] - 1) * t; col[v * 3 + 1] = 1 + (steep[1] - 1) * t; col[v * 3 + 2] = 1 + (steep[2] - 1) * t;
-  };
-
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) put(j * cw + i, b.minX + i * cell, coarse[j * cw + i], b.minZ + j * cell, cell, true);
-
-  const nTri = terrain.grid.triangles;
-  const index = new Uint32Array(nTri * 3);
-  let k = 0;
-  const fineBase = cw * (nz + 1);
-  const fstep = cell / sub;
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const f = fineIdx[j * nx + i];
-    if (f < 0) {
-      const a = j * cw + i, c = a + 1, d = a + cw, e = d + 1;      // a=00 c=10 d=01 e=11
-      index[k++] = a; index[k++] = d; index[k++] = e;
-      index[k++] = a; index[k++] = e; index[k++] = c;
-    } else {
-      const base = fineBase + f * subN;
-      const x0 = b.minX + i * cell, z0 = b.minZ + j * cell;
-      for (let q = 0; q <= sub; q++) for (let p = 0; p <= sub; p++) put(base + q * s1 + p, x0 + p * fstep, fine[f * subN + q * s1 + p], z0 + q * fstep, fstep, false);
-      for (let q = 0; q < sub; q++) for (let p = 0; p < sub; p++) {
-        const a = base + q * s1 + p, c = a + 1, d = a + s1, e = d + 1;
-        index[k++] = a; index[k++] = d; index[k++] = e;
-        index[k++] = a; index[k++] = e; index[k++] = c;
-      }
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(new THREE.BufferAttribute(index, 1));
-  geo.computeBoundingSphere();
-
-  // texture: the hole painted from above, at most 1024 px a side
-  const cv = document.createElement('canvas');
-  const px = (m) => Math.min(1024, Math.max(256, 2 ** Math.ceil(Math.log2(m * 4))));
-  cv.width = px(W); cv.height = px(D);
-  paintGroundTexture(cv, course, hole);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  const mat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'ground';
-  mesh.receiveShadow = true;
-  return { mesh, geo, mat, tex, triangles: nTri };
-}
 
 // Slope grid on the green: 1 m squares draped on the surface, blue low, red high.
 function buildGreenGrid(hole, terrain) {
@@ -166,6 +96,7 @@ export function createWorld(canvas, opts = {}) {
 
   let current = null;          // { course, hole, terrain, ground, scenery, grid, group }
   let wind = { speed: 0, dirDeg: 0 };
+  let clock = 0;
   let cssW = canvas && canvas.clientWidth ? canvas.clientWidth : 1280;
   let cssH = canvas && canvas.clientHeight ? canvas.clientHeight : 720;
   const _v = new THREE.Vector3(), _f = new THREE.Vector3();
@@ -175,7 +106,7 @@ export function createWorld(canvas, opts = {}) {
   function unloadHole() {
     if (!current) return;
     scene.remove(current.group);
-    current.ground.geo.dispose(); current.ground.mat.dispose(); current.ground.tex.dispose();
+    current.ground.dispose();
     current.grid.geo.dispose(); current.grid.mat.dispose();
     current.scenery.dispose();
     current = null;
@@ -189,10 +120,14 @@ export function createWorld(canvas, opts = {}) {
     const theme = course.theme;
     const group = new THREE.Group();
     group.name = `hole-${course.id}-${hole.number}`;
-    const ground = buildGround(course, hole, terrain);
+    // where the sun stands for this hole: theme.sun.bearingDeg is in the course frame
+    const sunBear = theme.sun.bearingDeg - (hole.routing ? hole.routing.bearingDeg : 0);
+    const sb = bearingToDir(sunBear), el = (theme.sun.elevDeg * Math.PI) / 180;
+    const ground = buildGround(course, hole, terrain, { sun: { dx: -sb[0], dz: -sb[1], tan: Math.tan(el) } });
     group.add(ground.mesh);
     current = { course, hole, terrain, ground, group, scenery: null, grid: null };
-    const scenery = buildScenery(course, hole, terrain, { groundY: terrain.heightAt });
+    const sunDir = new THREE.Vector3(sb[0] * Math.cos(el), Math.sin(el), sb[1] * Math.cos(el)).normalize();
+    const scenery = buildScenery(course, hole, terrain, { groundY: terrain.heightAt, ground, sunDir });
     group.add(scenery.group);
     const grid = buildGreenGrid(hole, terrain);
     group.add(grid.lines);
@@ -323,6 +258,10 @@ export function createWorld(canvas, opts = {}) {
 
     render(dtSec = 0) {
       if (current) {
+        clock += dtSec;
+        const wd = bearingToDir(wind.dirDeg);
+        current.ground.mat.userData.uniforms.uFlow.value.set(wd[0] * (1 + wind.speed), wd[1] * (1 + wind.speed), clock);
+        current.scenery.apronMat.userData.uniforms.uFlow.value.copy(current.ground.mat.userData.uniforms.uFlow.value);
         current.scenery.update(dtSec, camera);
         // the shadowed area follows the view
         camera.getWorldDirection(_f);

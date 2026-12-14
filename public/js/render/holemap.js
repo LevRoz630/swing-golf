@@ -1,9 +1,7 @@
 // Owner: courses-render. Private helper of render/. No three.js, only a 2D canvas context.
-// One painter draws a hole from above. world.js uses it for the ground texture.
-// drawHoleMap uses it for the small overhead map in the HUD.
+// Draws a hole from above for the small overhead map in the HUD.
 
 import { bearingToDir } from '../shared/geom.js';
-import { createRng, hashSeed } from '../shared/rng.js';
 
 function trace(ctx, poly) {
   ctx.beginPath();
@@ -24,46 +22,24 @@ function disc(ctx, x, z, r, color) {
   ctx.fill();
 }
 
-// Paints the hole in world metres. The caller sets the transform so that (x, z) lands on the canvas.
-// mode 'texture': ground texture for the 3D mesh (water areas get their bed colour, extra speckle).
-// mode 'map': flat map for the HUD (water is blue, trees and rocks are drawn as dots).
-export function paintHole(ctx, course, hole, { mode = 'map' } = {}) {
+// Paints the hole from above in world metres, as a flat map for the HUD. The caller sets the transform
+// so that (x, z) lands on the canvas. (The 3D ground no longer uses a painted picture: see ground.js.)
+export function paintHole(ctx, course, hole) {
   const c = course.theme.colors;
   const b = hole.bounds;
-  const tex = mode === 'texture';
-  const rng = createRng(hashSeed(`paint:${course.id}:${hole.number}`));
   const W = b.maxX - b.minX, Hh = b.maxZ - b.minZ;
 
   ctx.fillStyle = c.rough;
   ctx.fillRect(b.minX, b.minZ, W, Hh);
-  if (tex) {
-    const n = Math.min(1600, Math.round((W * Hh) / 55));
-    ctx.globalAlpha = 0.28;
-    for (let i = 0; i < n; i++) disc(ctx, b.minX + rng.next() * W, b.minZ + rng.next() * Hh, 1.5 + rng.next() * 5.5, c.roughAlt);
-    ctx.globalAlpha = 1;
-  }
 
   for (const p of hole.ob) {
-    ctx.globalAlpha = tex ? 0.55 : 0.85;
+    ctx.globalAlpha = 0.85;
     fillPoly(ctx, p, c.ob);
     ctx.globalAlpha = 1;
-    if (!tex) { trace(ctx, p); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8; ctx.stroke(); }
+    trace(ctx, p); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8; ctx.stroke();
   }
 
   for (const p of hole.waste) fillPoly(ctx, p, c.waste);
-  if (tex && hole.waste.length) {
-    // darker flecks so waste sand does not look like a bunker
-    ctx.globalAlpha = 0.18;
-    for (const p of hole.waste) {
-      ctx.save(); trace(ctx, p); ctx.clip();
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const q of p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
-      const k = Math.min(260, Math.round(((x1 - x0) * (z1 - z0)) / 18));
-      for (let i = 0; i < k; i++) disc(ctx, x0 + rng.next() * (x1 - x0), z0 + rng.next() * (z1 - z0), 0.5 + rng.next() * 1.4, c.bunkerEdge);
-      ctx.restore();
-    }
-    ctx.globalAlpha = 1;
-  }
 
   // fairway with mowing stripes
   for (const p of hole.fairway) {
@@ -102,33 +78,22 @@ export function paintHole(ctx, course, hole, { mode = 'map' } = {}) {
   for (const k of hole.bunkers) {
     fillPoly(ctx, k.polygon, c.bunker);
     trace(ctx, k.polygon);
-    ctx.strokeStyle = c.bunkerEdge; ctx.lineWidth = tex ? 0.7 : 0.5; ctx.stroke();
+    ctx.strokeStyle = c.bunkerEdge; ctx.lineWidth = 0.5; ctx.stroke();
   }
 
   for (const w of hole.water) {
-    fillPoly(ctx, w.polygon, w.dry ? c.water : tex ? c.waterBed : c.water);
+    fillPoly(ctx, w.polygon, c.water);
     if (w.dry) {
+      // a dry wash is a penalty area: outlined in red like its stakes
       trace(ctx, w.polygon);
-      ctx.strokeStyle = c.bunkerEdge; ctx.lineWidth = 1; ctx.stroke();
-      if (tex) {
-        ctx.save(); trace(ctx, w.polygon); ctx.clip();
-        ctx.globalAlpha = 0.35;
-        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-        for (const q of w.polygon) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
-        const k = Math.min(500, Math.round(((x1 - x0) * (z1 - z0)) / 10));
-        for (let i = 0; i < k; i++) disc(ctx, x0 + rng.next() * (x1 - x0), z0 + rng.next() * (z1 - z0), 0.3 + rng.next() * 0.7, i % 3 ? '#8d7458' : '#efe2c8');
-        ctx.globalAlpha = 1;
-        ctx.restore();
-      }
+      ctx.strokeStyle = '#c8402e'; ctx.lineWidth = 1; ctx.stroke();
     }
   }
 
-  if (!tex) {
-    for (const o of hole.obstacles) {
-      if (o.kind === 'tree') disc(ctx, o.pos[0], o.pos[1], Math.max(1.2, o.canopyRadius), o.style === 'cactus' ? '#4d7a45' : 'rgba(28,74,34,0.8)');
-      else if (o.kind === 'rock') disc(ctx, o.pos[0], o.pos[1], o.radius, 'rgba(110,70,52,0.9)');
-      else disc(ctx, o.pos[0], o.pos[1], o.radius, 'rgba(60,96,48,0.75)');
-    }
+  for (const o of hole.obstacles) {
+    if (o.kind === 'tree') disc(ctx, o.pos[0], o.pos[1], Math.max(1.2, o.canopyRadius), o.style === 'cactus' ? '#4d7a45' : 'rgba(28,74,34,0.8)');
+    else if (o.kind === 'rock') disc(ctx, o.pos[0], o.pos[1], o.radius, 'rgba(110,70,52,0.9)');
+    else disc(ctx, o.pos[0], o.pos[1], o.radius, 'rgba(60,96,48,0.75)');
   }
 }
 
@@ -156,7 +121,7 @@ export function drawHoleMap(canvas, course, hole, opts = {}) {
   ctx.clearRect(0, 0, w, h);
   ctx.save();
   ctx.setTransform(view.scale, 0, 0, view.scale, view.ox, view.oz);
-  paintHole(ctx, course, hole, { mode: 'map' });
+  paintHole(ctx, course, hole);
   ctx.restore();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 
@@ -221,15 +186,4 @@ export function drawHoleMap(canvas, course, hole, opts = {}) {
     ctx.fillText('50 m', x0 + len + 4 * k, y0 + 3 * k);
   }
   return view;
-}
-
-// Ground texture for the 3D mesh: the whole bounds stretched over a canvas of at most 1024 px.
-export function paintGroundTexture(canvas, course, hole) {
-  const b = hole.bounds;
-  const ctx = canvas.getContext('2d');
-  const sx = canvas.width / (b.maxX - b.minX), sz = canvas.height / (b.maxZ - b.minZ);
-  ctx.setTransform(sx, 0, 0, sz, -b.minX * sx, -b.minZ * sz);
-  paintHole(ctx, course, hole, { mode: 'texture' });
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  return canvas;
 }
