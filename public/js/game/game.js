@@ -12,6 +12,8 @@ import { fix, metres, side, speed, toPar } from './format.js';
 const FLYOVER_GUARD_MS = 1000;   // OK and Ready are ignored this long after a flyover starts
 
 export const SEAT_COLORS = { 1: '#ff9a3c', 2: '#5cc8ff' };
+const WEBCAM_LINE = 'Stand 2.5 to 3 m from the laptop. Face the screen. Your whole body must be in view.';
+const PHONE_LINE = 'Put the camera phone on a stand 3 to 4 m from the player at hip height. The whole body must be in view.';
 const FALLBACK_COURSES = [
   { id: 'links', name: 'Seaside links', setting: 'links', description: '', par: 0, lengthM: 0, holes: 9 },
   { id: 'parkland', name: 'Wooded parkland', setting: 'parkland', description: '', par: 0, lengthM: 0, holes: 9 },
@@ -20,7 +22,7 @@ const FALLBACK_COURSES = [
 
 export function createGame(deps) {
   const { link, world, capture, ui, audio, cameras, api, debug = false, createFigure = null, clubTrack = null,
-    now = () => performance.now() } = deps;
+    cameraJoinUrl = null, now = () => performance.now() } = deps;
 
   let view = 'lobby';          // 'lobby' | 'calibrate' | 'range' | 'round'
   let busy = false;            // a hole is loading
@@ -32,9 +34,12 @@ export function createGame(deps) {
   let round = null;
   let insetCam = null;
   let insetClock = 0;
-  let camera = { ok: false, text: 'Camera is starting.' };
+  // Why the laptop camera is not giving frames. Shown until a camera (laptop or phone) runs.
+  let cameraWhy = 'Camera is starting.';
+  let camera = { ok: false, text: cameraWhy };
   let framingClock = 0;
   let framingText = '';
+  let camLineShown = '';
   const figures = {};
   const localCal = {};         // seat -> { playerId, calibration }, covers local debug seats
   const lastPhone = {};        // seat -> last state sent
@@ -106,6 +111,7 @@ export function createGame(deps) {
       typedUrl = safe(() => `${new URL(session.primaryUrl).origin}/j/${session.code}`, session.primaryUrl);
     }
     const n = seatedSeats().length;
+    readCamera();
     ui.setLobby({
       code: session ? session.code : '',
       joinUrl: session ? session.primaryUrl : '',
@@ -121,9 +127,33 @@ export function createGame(deps) {
       canRange: n >= 1,
       canCourse: n >= 2,
       camera,
+      // The optional camera phone: its own join link (never a seat) and one status sentence.
+      camUrl: cameraJoinUrl ? safe(() => cameraJoinUrl(session), null) || '' : '',
+      camLine: (camLineShown = camLine()),
     });
-    // Read the picture element every time. The capture source can change after boot.
-    ui.setCamera({ videoEl: capture ? safe(() => capture.videoEl, null) : null, ...camera, text: cameraText() });
+    showCamera();
+  }
+
+  // The body camera can change at any time: a camera phone joins or drops, the laptop camera starts late.
+  // So nothing from boot is kept. This reads the capture as it is now.
+  function readCamera() {
+    const origin = capture ? safe(() => capture.origin, null) : null;
+    if (origin === 'phone') {
+      camera = { ok: true, phone: true, text: safe(() => capture.setupLine, '') || PHONE_LINE };
+    } else if (capture && capture.status === 'running' && capture.source === 'camera') {
+      camera = { ok: true, phone: false, text: WEBCAM_LINE };
+    } else {
+      camera = { ok: false, phone: false, text: cameraWhy };
+    }
+    return camera;
+  }
+
+  // Read the picture element every time, never from a cache. A camera phone sends no video:
+  // its preview is a small canvas with the live skeleton.
+  function showCamera() {
+    readCamera();
+    const el = !capture ? null : camera.phone ? safe(() => capture.previewEl, null) : safe(() => capture.videoEl, null);
+    ui.setCamera({ videoEl: el, ...camera, text: cameraText() });
   }
 
   // The setup line, plus the live framing check while the camera runs ("Step back. Your feet are out of view.").
@@ -131,16 +161,42 @@ export function createGame(deps) {
     return camera.ok && framingText ? `${camera.text} ${framingText}` : camera.text;
   }
 
+  // One sentence about the camera phone for the lobby.
+  function camLine() {
+    const p = capture ? safe(() => capture.phone, null) : null;
+    if (!p) return '';
+    if (p.live) {
+      const st = p.status || {};
+      const cam = Math.round(st.camFps || 0), track = Math.round(st.trackFps || 0);
+      return cam > 0 ? `Camera phone connected. ${cam} frames a second, tracking ${track}.` : 'Camera phone connected.';
+    }
+    if (p.connected) return 'Camera phone is connecting.';
+    return capture.status === 'running' && capture.source === 'camera' ? 'No camera phone. The laptop camera is used.' : 'No camera phone.';
+  }
+
+  const PHONE_FRAMING = { ok: 'Good. Stay there.', partial: 'Part of the body is out of view.', none: 'No one in view.' };
+
   function checkFraming(dt) {
     framingClock += dt;
     if (framingClock < 0.5) return;
     framingClock = 0;
-    if (!camera.ok || !capture || capture.source !== 'camera' || typeof capture.framing !== 'function') return;
-    const f = safe(() => capture.framing(), null);
-    const text = f && f.message ? f.message : '';
-    if (text === framingText) return;
+    if (!capture) return;
+    const was = camera;
+    readCamera();
+    let text = '';
+    if (camera.phone) {
+      // the phone checks the framing itself and reports the result in its status
+      const st = safe(() => capture.phone.status, null);
+      text = (st && PHONE_FRAMING[st.framing]) || '';
+    } else if (camera.ok && typeof capture.framing === 'function') {
+      const f = safe(() => capture.framing(), null);
+      text = f && f.message ? f.message : '';
+    }
+    const line = camLine();
+    if (line !== camLineShown) { framingText = text; renderLobby(); return; }
+    if (text === framingText && was.ok === camera.ok && was.phone === camera.phone && was.text === camera.text) return;
     framingText = text;
-    ui.setCamera({ videoEl: safe(() => capture.videoEl, null), ...camera, text: cameraText() });
+    showCamera();
   }
 
   function syncLobbyPhones() {
@@ -531,17 +587,28 @@ export function createGame(deps) {
   async function startCamera() {
     if (!capture) { camera = { ok: false, text: 'Body capture is not ready. The game works without it.' }; return; }
     let res = await Promise.resolve().then(() => capture.start({ source: 'camera' })).catch(() => ({ ok: false, reason: 'model_failed' }));
+    // The answer is only used for the text shown while no camera runs. Whether there is a camera is asked
+    // again at every swing and every lobby draw (capture.status), because a camera phone can join later.
     if (res && res.ok) {
-      camera = { ok: true, text: 'Stand 2.5 to 3 m from the laptop. Face the screen. Your whole body must be in view.' };
+      cameraWhy = 'Camera is starting.';
     } else if (debug) {
       res = await Promise.resolve().then(() => capture.start({ source: 'synthetic' })).catch(() => ({ ok: false }));
-      camera = { ok: false, text: res && res.ok ? 'No camera. Debug mode uses a canned body swing.' : 'No camera. Body replay is off.' };
+      cameraWhy = res && res.ok ? 'No camera. Debug mode uses a canned body swing.' : 'No camera. Body replay is off.';
     } else {
       const why = res && res.reason === 'denied' ? 'Camera access was refused.' : res && res.reason === 'no_camera' ? 'No camera found.' : 'Body tracking did not start.';
-      camera = { ok: false, text: `${why} The game works without the body replay.` };
+      cameraWhy = `${why} The game works without the body replay.`;
     }
     safe(() => capture.setActive(false));
+    readCamera();
     if (view === 'lobby') renderLobby();
+  }
+
+  // A camera phone that joins or drops changes the source without a new start().
+  if (capture && typeof capture.onSourceChange === 'function') {
+    unsubs.push(capture.onSourceChange(() => {
+      framingText = '';
+      if (view === 'lobby') renderLobby();
+    }));
   }
 
   function start() {

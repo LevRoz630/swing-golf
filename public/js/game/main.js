@@ -30,7 +30,7 @@ function nullWorld() {
 }
 
 async function boot() {
-  const [render, net, cap, fig, det, calib, synth, launch, flight, course, terrain, metrics] = await Promise.all([
+  const [render, net, cap, fig, det, calib, synth, launch, flight, course, terrain, metrics, camPhone] = await Promise.all([
     load('../render/world.js', ['createWorld']),
     load('../net/host-link.js', ['createHostLink']),
     load('../body/capture.js', ['createBodyCapture']),
@@ -43,6 +43,7 @@ async function boot() {
     load('../course/index.js', ['listCourses', 'getCourse', 'getRange']),
     load('../course/terrain.js', ['createTerrain']),
     load('../body/metrics.js', ['computeBodyMetrics']),
+    load('../camera/remote-capture.js', ['withCameraPhone', 'cameraJoinUrl']),
   ]);
 
   const canvas = document.getElementById('world');
@@ -52,12 +53,22 @@ async function boot() {
   try { link = net.createHostLink(); } catch (e) { console.error(e); link = createLocalLink(); problems.push('server link'); }
   let capture = null;
   try { capture = cap.createBodyCapture(); } catch (e) { console.error(e); }
+  // A spare phone on a stand can be the body camera (SPEC-NOTES, camera-phone part). The wrapper has the same
+  // interface as the laptop capture and prefers the phone while it is connected. Use it everywhere from here on.
+  if (capture) {
+    const webcam = capture;
+    try {
+      capture = camPhone.withCameraPhone(webcam, { link });
+      // The wrapper does not pass the laptop framing check through. The lobby still wants it for the webcam.
+      if (typeof webcam.framing === 'function') capture.framing = () => (capture.origin === 'phone' ? null : webcam.framing());
+    } catch (e) { console.error(e); capture = webcam; }
+  }
 
   const audio = createAudio();
   const cameras = createCameras(world.camera);
   const api = { ...det, ...calib, ...launch, ...flight, ...course, ...terrain, ...metrics };
   const game = createGame({ link, world, capture, ui, audio, cameras, api, debug, createFigure: fig.createFigure,
-    clubTrack: fig.clubTrackFromSamples });
+    clubTrack: fig.clubTrackFromSamples, cameraJoinUrl: camPhone.cameraJoinUrl });
 
   const input = createDebugInput({
     link, game, capture, debug, target: window, generateSwing: synth.generateSwing,

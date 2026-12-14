@@ -646,3 +646,60 @@ test('integration: a keyboard swing on a real course hole with the real swing, p
   assert.equal(h.ui.last.setRangeHistory[0].length, 1);
   game.toLobby();
 });
+
+// ---------- camera phone ----------
+
+test('game: the lobby follows the camera phone as it joins and drops', async () => {
+  const h0 = harness();
+  const cbs = [];
+  const preview = { tag: 'canvas' }, video = { tag: 'video' };
+  const cam = { origin: null, status: 'error', source: null, live: false, connected: false, st: null, active: [] };
+  const capture = {
+    get status() { return cam.status; }, get source() { return cam.source; }, get origin() { return cam.origin; },
+    get videoEl() { return cam.origin === 'webcam' ? video : null; }, get previewEl() { return preview; },
+    get phone() { return { live: cam.live, connected: cam.connected, status: cam.st, stats: {}, rttMs: 3 }; },
+    setupLine: 'Put the camera phone on a stand 3 to 4 m from the player at hip height. The whole body must be in view.',
+    start: async ({ source }) => (source === 'camera' ? { ok: false, reason: 'no_camera' } : { ok: false }),
+    setActive(on) { cam.active.push(on); }, onFrame: () => () => {}, latest: () => null, clip: () => ({ frames: [] }), playSynthetic() {},
+    framing: () => ({ ok: true, code: 'ok', message: 'Good. Stay there.' }),
+    onSourceChange(cb) { cbs.push(cb); return () => {}; },
+  };
+  const ui = h0.ui, link = h0.link;
+  const game = createGame({ link, world: h0.world, capture, ui, audio: createAudio(), cameras: createCameras(h0.world.camera), api: h0.api, debug: false,
+    cameraJoinUrl: (s) => (s && s.code ? `https://192.168.1.20:8443/camera.html?c=${s.code}` : null), now: () => h0.clock.t });
+  await link.connect();
+  await game.start();
+  // no webcam and no phone yet
+  let lobby = ui.last.setLobby[0];
+  assert.match(lobby.camUrl, /^https:\/\/192\.168\.1\.20:8443\/camera\.html\?c=/);
+  assert.ok(!lobby.camUrl.includes('phone.html'), 'the camera link is not a seat link');
+  assert.equal(lobby.camLine, 'No camera phone.');
+  assert.equal(lobby.camera.ok, false);
+  assert.equal(ui.last.setCamera[0].videoEl, null);
+  assert.equal(ui.last.setCamera[0].text, 'No camera found. The game works without the body replay.');
+
+  // the phone joins later: nothing from boot is kept
+  Object.assign(cam, { origin: 'phone', status: 'running', source: 'camera', live: true, connected: true, st: { camFps: 59.6, trackFps: 44.8, framing: 'ok' } });
+  for (const cb of cbs) cb({ origin: 'phone', status: 'running' });
+  lobby = ui.last.setLobby[0];
+  assert.equal(lobby.camLine, 'Camera phone connected. 60 frames a second, tracking 45.');
+  assert.equal(lobby.camera.ok, true);
+  assert.equal(ui.last.setCamera[0].videoEl, preview, 'the phone preview canvas is shown, not a video element');
+  assert.equal(ui.last.setCamera[0].text, capture.setupLine);
+  // the phone's own framing result follows on the next check, and a new frame rate updates the line
+  cam.st = { camFps: 30, trackFps: 28, framing: 'partial' };
+  for (let i = 0; i < 40; i++) game.update(1 / 60);
+  assert.equal(ui.last.setLobby[0].camLine, 'Camera phone connected. 30 frames a second, tracking 28.');
+  assert.equal(ui.last.setCamera[0].text, `${capture.setupLine} Part of the body is out of view.`);
+
+  // the phone drops and the laptop camera has started by now
+  Object.assign(cam, { origin: 'webcam', status: 'running', source: 'camera', live: false, connected: false });
+  for (const cb of cbs) cb({ origin: 'webcam', status: 'running' });
+  lobby = ui.last.setLobby[0];
+  assert.equal(lobby.camLine, 'No camera phone. The laptop camera is used.');
+  assert.equal(ui.last.setCamera[0].videoEl, video);
+  assert.match(ui.last.setCamera[0].text, /^Stand 2\.5 to 3 m from the laptop\./);
+  for (let i = 0; i < 40; i++) game.update(1 / 60);
+  assert.match(ui.last.setCamera[0].text, /Good\. Stay there\.$/);
+  game.dispose();
+});
