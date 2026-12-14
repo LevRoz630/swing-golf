@@ -1,0 +1,170 @@
+/* Owner: server-phone. Phone controller. Dark, large targets, nothing scrolls while playing. */
+
+:root {
+  --bg: #10161c;
+  --panel: #1a232c;
+  --line: #2b3844;
+  --text: #f1f4f6;
+  --dim: #9aa8b4;
+  --accent: #e8553a;
+  --ok: #49c774;
+  --warn: #f0b23c;
+  --bad: #e5544b;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+[hidden] { display: none !important; }
+
+#app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* Connection bar */
+#bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--line);
+  border-top: 4px solid var(--accent);
+}
+#bar #who { margin-left: auto; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--warn); flex: none; }
+.dot.on { background: var(--ok); }
+.dot.wait { background: var(--warn); }
+.dot.off { background: var(--bad); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.3; } }
+
+section { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px; }
+
+h1 { margin: 6px 0 10px; font-size: 28px; line-height: 1.15; }
+p { margin: 6px 0; }
+.dim { color: var(--dim); font-size: 15px; }
+.msg { color: var(--warn); }
+.safety { border-left: 4px solid var(--warn); padding: 6px 10px; background: var(--panel); border-radius: 4px; font-size: 15px; }
+.grip { color: var(--dim); font-size: 15px; }
+
+/* Join */
+#join, #full { overflow-y: auto; -webkit-user-select: text; user-select: text; }
+label { display: block; margin: 12px 0 4px; color: var(--dim); font-size: 15px; }
+input {
+  width: 100%;
+  padding: 14px 12px;
+  font: inherit;
+  font-size: 22px;
+  color: var(--text);
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+input:focus { outline: none; border-color: var(--accent); }
+#code { text-transform: uppercase; letter-spacing: 0.3em; }
+#join .safety { margin: 18px 0; }
+
+/* Buttons */
+button {
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  touch-action: none;
+}
+button:active, button.down { filter: brightness(1.35); transform: scale(0.98); }
+button:disabled { opacity: 0.4; }
+.big { width: 100%; min-height: 72px; font-size: 24px; }
+.primary { background: var(--accent); border-color: transparent; color: #fff; }
+.small { align-self: flex-start; padding: 10px 14px; margin-top: 8px; }
+
+/* Play */
+#play { padding-bottom: 10px; }
+#info { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#lines { list-style: none; margin: 0 0 8px; padding: 0; font-size: 19px; }
+#lines li { padding: 2px 0; }
+#controls { flex: none; display: flex; flex-direction: column; gap: 10px; }
+.row { display: flex; align-items: stretch; gap: 8px; }
+.row .side { flex: 1 1 0; min-height: 68px; font-size: 20px; }
+.row .mid { flex: 0 0 30%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.cap { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; }
+#clubName { font-size: 18px; font-weight: 700; }
+/* The ready button sits at the bottom, where both thumbs rest in a club grip. */
+.huge { min-height: 30vh; font-size: 40px; border-radius: 22px; }
+#controls .safety { flex: none; margin: 0; }
+
+/* Short screens (a small phone with the browser bars showing): smaller buttons so the text
+   block keeps its room. The safety line is in #controls and is never clipped. */
+@media (max-height: 700px) {
+  h1 { font-size: 24px; margin: 2px 0 6px; }
+  #lines { font-size: 17px; margin-bottom: 4px; }
+  #lines li { padding: 1px 0; }
+  section { padding: 10px 14px; }
+  #controls { gap: 8px; }
+  .row .side { min-height: 54px; font-size: 18px; }
+  .huge { min-height: 20vh; font-size: 34px; }
+  .safety, .grip { font-size: 14px; }
+}
+@media (max-height: 580px) {
+  #bar { padding: 6px 14px; }
+  .row .side { min-height: 46px; }
+  .huge { min-height: 17vh; font-size: 30px; }
+}
+
+/* Full */
+.seatRow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.seatRow .nm { flex: 1; font-size: 20px; overflow: hidden; text-overflow: ellipsis; }
+.seatRow button { min-height: 56px; padding: 0 16px; }
+
+/* Armed */
+#armed {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #05080a;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  touch-action: none;
+  border: 6px solid var(--accent);
+}
+#armed h1 { font-size: 34px; }
+#armed p { color: var(--dim); }
+
+/* Motion permission sheet */
+#motion {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 20;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 2px solid var(--accent);
+}
+#motion .safety { margin-bottom: 12px; }

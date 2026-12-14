@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- Owner: server-phone. The phone is a thin terminal. See SPEC.md section 4.4. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#10161c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Swing Golf</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/phone.css">
+</head>
+<body>
+  <div id="app">
+    <header id="bar">
+      <span id="dot" class="dot"></span>
+      <span id="conn">Connecting.</span>
+      <span id="who"></span>
+    </header>
+
+    <!-- First visit, or after the seat was freed -->
+    <section id="join" hidden>
+      <h1>Swing Golf</h1>
+      <p id="joinMsg" class="msg" hidden></p>
+      <label for="code">Game code</label>
+      <input id="code" type="text" inputmode="text" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Code on the laptop">
+      <label for="name">Your name</label>
+      <input id="name" type="text" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Name">
+      <p class="safety">Use a wrist strap or put the phone in a sock before you swing.</p>
+      <button id="start" class="big primary" type="button">Start</button>
+    </section>
+
+    <!-- Both seats are held by other phones -->
+    <section id="full" hidden>
+      <h1>Both seats are taken.</h1>
+      <p>Were you playing before? Take your seat back.</p>
+      <div id="fullSeats"></div>
+      <p class="dim">A seat in use can be freed on the laptop.</p>
+    </section>
+
+    <!-- Whatever the laptop says this phone should show -->
+    <section id="play" hidden>
+      <div id="info">
+        <h1 id="title"></h1>
+        <ul id="lines"></ul>
+        <p id="grip" class="grip" hidden>Hold the phone between your palms with the top edge pointing at the ground. Hold still, then swing.</p>
+        <p id="motionNote" class="msg" hidden></p>
+        <button id="switch" class="small" type="button" hidden></button>
+      </div>
+      <div id="controls">
+        <div id="clubRow" class="row" hidden>
+          <button id="clubLonger" class="side" type="button">Longer</button>
+          <div class="mid"><span class="cap">Club</span><span id="clubName"></span></div>
+          <button id="clubShorter" class="side" type="button">Shorter</button>
+        </div>
+        <div id="aimRow" class="row" hidden>
+          <button id="aimLeft" class="side" type="button">&#9664; Left</button>
+          <div class="mid"><span class="cap">Aim</span></div>
+          <button id="aimRight" class="side" type="button">Right &#9654;</button>
+        </div>
+        <button id="ok" class="big" type="button" hidden>OK</button>
+        <!-- Kept beside Ready, outside the text block, so a short screen can never cut it off. -->
+        <p id="safety" class="safety" hidden>Use a wrist strap or put the phone in a sock before you swing.</p>
+        <button id="ready" class="big primary huge" type="button" hidden>Ready</button>
+      </div>
+    </section>
+
+    <!-- Armed: dark panel, touches ignored, samples streaming -->
+    <section id="armed" hidden>
+      <h1 id="armedTitle"></h1>
+      <p id="armedNote"></p>
+    </section>
+
+    <!-- Shown on top of everything while motion data is not flowing yet -->
+    <div id="motion" hidden>
+      <p class="safety">Use a wrist strap or put the phone in a sock before you swing.</p>
+      <button id="motionBtn" class="big primary" type="button">Tap to turn on motion</button>
+    </div>
+  </div>
+  <script type="module" src="/js/phone/phone-main.js"></script>
+</body>
+</html>

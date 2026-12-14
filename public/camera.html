@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#10161c">
+<title>Swing Golf camera</title>
+  <link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; --bg: #10161c; --panel: rgba(16, 22, 28, 0.78); --ink: #eef3f6; --dim: #9fb0bb; --ok: #7fe0a0; --warn: #ffc857; --bad: #ff7a6b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.35 system-ui, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; background: #000; }
+  #video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #hud { position: fixed; left: 0; right: 0; top: 0; padding: 10px 12px calc(10px); background: var(--panel); font-size: 14px; }
+  #hud p { margin: 2px 0; }
+  #conn { font-weight: 600; }
+  #framing { position: fixed; left: 0; right: 0; bottom: 64px; padding: 10px 12px; background: var(--panel); font-size: 18px; font-weight: 600; text-align: center; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 8px; background: var(--panel); }
+  button, select, input { font: inherit; color: var(--ink); background: #24313b; border: 1px solid #3a4b57; border-radius: 10px; padding: 10px 12px; }
+  #bar button { flex: 1; min-height: 46px; }
+  button.on { border-color: var(--ok); color: var(--ok); }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .dim { color: var(--dim); }
+  #setup { position: fixed; inset: 0; z-index: 5; background: var(--bg); padding: 22px 18px; overflow: auto; }
+  #setup h1 { font-size: 24px; margin: 0 0 10px; }
+  #setup p { margin: 8px 0; }
+  #setup label { display: block; margin: 14px 0 4px; color: var(--dim); }
+  #setup input, #setup select { width: 100%; font-size: 20px; }
+  #code { text-transform: uppercase; letter-spacing: 0.2em; }
+  #start { width: 100%; margin-top: 20px; font-size: 20px; padding: 16px; background: #2e6f4a; border-color: #3f9063; }
+  #setupMsg { min-height: 1.4em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+</div>
+
+<div id="hud" hidden>
+  <p id="conn">Connecting.</p>
+  <p id="rates">Camera starting.</p>
+  <p id="tracker" class="dim"></p>
+  <p id="clock" class="dim"></p>
+  <p id="lock" class="dim"></p>
+</div>
+<div id="framing" hidden>No person found.</div>
+<div id="bar" hidden>
+  <button id="viewBtn" type="button">View: face on</button>
+  <button id="shutterBtn" type="button">Fast shutter</button>
+</div>
+
+<div id="setup">
+  <h1>Swing Golf camera</h1>
+  <p>This phone is the body camera. Put it on a stand 3 to 4 m from the player at hip height. Point the rear camera at the player. The whole body must be in view.</p>
+  <p>Only the body points leave this phone. No video is sent or saved.</p>
+  <label for="code">Game code from the laptop</label>
+  <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
+  <label for="view">Camera position</label>
+  <select id="view">
+    <option value="face_on">Face on. The camera is in front of the player.</option>
+    <option value="down_the_line">Down the line. The camera is behind the player and looks at the target.</option>
+  </select>
+  <button id="start" type="button">Start camera</button>
+  <p id="setupMsg" class="warn"></p>
+  <p class="dim">A browser camera gives 30 or 60 frames a second. The 240 frame slow motion mode of the camera app is not available to a web page. Bright light keeps the picture sharp.</p>
+  <p class="dim">Down the line is new. Hip and shoulder turn work from there. Sway is less exact.</p>
+</div>
+
+<script type="module" src="/js/camera/camera-main.js"></script>
+</body>
+</html>

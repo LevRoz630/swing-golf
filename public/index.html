@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- Owner: game-ui. Host page. See SPEC.md section 10. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Swing Golf</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/host.css">
+  <script type="importmap">
+  { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <canvas id="world"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="hole-card" class="card"></div>
+    <div id="history" class="card hidden"></div>
+    <div id="inset" class="hidden">
+      <div id="inset-label"></div>
+      <div id="inset-body"></div>
+    </div>
+    <div id="right-col">
+      <div id="players"></div>
+      <div id="wind" class="card hidden">
+        <svg id="wind-arrow" viewBox="-50 -50 100 100" aria-hidden="true">
+          <circle r="46" class="wind-ring"/>
+          <g id="wind-needle"><path d="M0 -34 L15 4 L5 4 L5 34 L-5 34 L-5 4 L-15 4 Z"/></g>
+        </svg>
+        <div>
+          <div id="wind-speed"></div>
+          <div id="wind-word"></div>
+        </div>
+      </div>
+      <div id="shot-full" class="card hidden"></div>
+    </div>
+    <div id="banner" class="hidden"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="flight" class="hidden"></div>
+    <div id="bottom">
+      <div id="shot-compact" class="card hidden"></div>
+      <div id="turn" class="card hidden"></div>
+    </div>
+    <button id="quit" type="button">Lobby</button>
+  </div>
+
+  <div id="lobby">
+    <header>
+      <h1>Swing Golf</h1>
+      <p>Two players. Your phone is the club.</p>
+    </header>
+    <section id="join" class="card">
+      <div id="qr"></div>
+      <div id="join-text">
+        <div class="label">Scan with your phone camera</div>
+        <div id="join-code"></div>
+        <div class="label">Or type this address</div>
+        <div id="join-url"></div>
+        <p class="hint">The phone will warn about the certificate. Choose Advanced, then continue.</p>
+        <p class="hint">Use a wrist strap or put the phone in a sock before you swing.</p>
+        <button id="new-session" type="button" class="quiet">New join code</button>
+      </div>
+    </section>
+    <section id="seats"></section>
+    <section id="camera" class="card">
+      <div id="camera-box"></div>
+      <p id="camera-text">Camera is starting.</p>
+    </section>
+    <section id="modes"></section>
+    <div id="keys" class="hidden">Debug mode. Keys 1 and 2 pick a seat. Enter is Ready. Hold Space to swing. Arrows set aim and club.</div>
+  </div>
+
+  <div id="calibrate" class="overlay hidden"></div>
+  <div id="scorecard" class="overlay hidden"></div>
+  <div id="debug" class="hidden"></div>
+  <div id="conn" class="hidden">Reconnecting to the server.</div>
+  <div id="toast" class="hidden"></div>
+  <div id="fatal" class="hidden"></div>
+
+  <script type="module" src="/js/game/main.js"></script>
+</body>
+</html>

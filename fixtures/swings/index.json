@@ -1,0 +1,18 @@
+{
+  "fixtures": [
+    "driver-straight.json",
+    "driver-slice.json",
+    "driver-hook.json",
+    "driver-soft.json",
+    "iron7-straight.json",
+    "iron7-draw.json",
+    "wedge-half.json",
+    "putt-1m.json",
+    "putt-3m.json",
+    "putt-10m.json",
+    "lefty-driver.json",
+    "driver-saturated.json",
+    "screen-away.json",
+    "not-a-swing.json"
+  ]
+}
