@@ -332,7 +332,8 @@ function render() {
 
   setHidden($('join'), view !== 'join');
   setHidden($('full'), view !== 'full');
-  setHidden($('play'), view !== 'play');
+  // While armed the dark board takes the place of the controls. The bar and the safety line stay.
+  setHidden($('play'), view !== 'play' || armed);
   setHidden($('armed'), !armed);
 
   if (view === 'join') {
@@ -363,7 +364,6 @@ function render() {
     for (const l of want) { const li = document.createElement('li'); li.textContent = l; ul.appendChild(li); }
   }
   setHidden($('grip'), !(screen === SCREEN.TURN || screen === SCREEN.CALIBRATE));
-  setHidden($('safety'), screen !== SCREEN.TURN);
 
   let note = '';
   if (motion === 'denied') note = 'Motion is blocked. Allow motion access for this site, then reload.';

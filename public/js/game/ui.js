@@ -1,12 +1,22 @@
 // Owner: game-ui. All DOM of the host page: lobby, HUD, shot panel, scorecard, debug panel.
 // The game calls these methods and never touches the DOM itself. The markup is in index.html.
+// The look is described in docs/design/REPORT.md: painted boards, paper sheets, tee marker colours.
 
 import qrcode from '/vendor/qrcode/qrcode.mjs';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const show = (el, on) => el.classList.toggle('hidden', !on);
-const rows = (list) => list.map((r) => `<div class="num"><span>${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join('');
+// Writes only when the markup changed. A click is lost if its button is replaced between press and release.
+const setHtml = (el, html) => { if (el.__html !== html) { el.__html = html; el.innerHTML = html; } };
+
+// "187 m" becomes a large figure and a small unit.
+function figure(value) {
+  const m = /^([+-]?\d[\d.,]*)(.*)$/.exec(String(value ?? ''));
+  return m ? `<b>${esc(m[1])}</b><i>${esc(m[2])}</i>` : `<b>${esc(value)}</b>`;
+}
+const rows = (list) => list.map((r) => `<div class="num"><span>${esc(r.label)}</span><span class="v">${figure(r.value)}</span></div>`).join('');
+const fig = (r, cls = '') => `<div class="fig ${cls}"><span>${esc(r.label)}</span><div class="v">${figure(r.value)}</div></div>`;
 
 function qrSvg(text) {
   const q = qrcode(0, 'M');
@@ -21,6 +31,7 @@ function qrSvg(text) {
 export function createUi() {
   const ui = { handlers: {} };
   let lastJoin = null;
+  let lastCam = null;
   let shotNumbers = null;
   let shotCompact = true;
   let shotDetail = false;
@@ -62,44 +73,63 @@ export function createUi() {
       lastJoin = d.joinUrl;
       $('qr').innerHTML = d.joinUrl ? qrSvg(d.joinUrl) : '<div class="qr-none">No network</div>';
     }
-    $('join-code').textContent = d.offline ? 'Offline' : d.code || '....';
+    // A four character code is set in boxes, one per character, like the cells of a card.
+    const code = d.offline ? 'Offline' : d.code || '....';
+    const boxed = !d.offline && code.length === 4;
+    $('join-code').classList.toggle('boxed', boxed);
+    setHtml($('join-code'), boxed ? [...code].map((c) => `<span>${esc(c)}</span>`).join('') : esc(code));
     $('join-url').textContent = d.typedUrl || (d.offline ? 'The server link is not ready.' : 'Connecting.');
-    $('seats').innerHTML = d.seats.map((s) => `
-      <div class="seat card ${s.seated ? 'taken' : 'free'} ${s.selected ? 'selected' : ''}" style="--accent:${esc(s.color)}">
-        <div class="seat-top"><span class="seat-no">Seat ${s.seat}</span>
-          <span class="dot ${s.seated ? (s.connected ? 'on' : 'off') : ''}"></span>
-          <span class="seat-state">${s.seated ? (s.connected ? 'Connected' : 'Reconnecting') : 'Empty'}</span></div>
-        <div class="seat-name">${s.seated ? esc(s.name) : 'Waiting for a phone'}</div>
-        <div class="seat-sensor">${esc(s.sensorText)}</div>
-        <div class="seat-cal">${s.seated ? (s.calibrated ? 'Calibrated.' : 'Not calibrated. Speeds use the default scale.') : ''}</div>
+    setHtml($('seats'), d.seats.map((s) => `
+      <div class="seat ${s.seated ? 'taken' : 'free'} ${s.selected ? 'selected' : ''}" style="--accent:${esc(s.color)}">
+        <div class="seat-mark"><span>Seat</span><b>${s.seat}</b></div>
+        <div class="seat-id">
+          <div class="seat-name">${s.seated ? esc(s.name) : 'Waiting for a phone'}</div>
+          <div class="seat-top"><span class="dot ${s.seated ? (s.connected ? 'on' : 'off') : ''}"></span>
+            <span class="seat-state">${s.seated ? (s.connected ? 'Connected' : 'Reconnecting') : 'Empty'}</span></div>
+        </div>
+        <div class="seat-info">
+          <div class="seat-sensor">${esc(s.sensorText)}</div>
+          <div class="seat-cal">${s.seated ? (s.calibrated ? 'Calibrated.' : 'Not calibrated. Speeds use the default scale.') : ''}</div>
+        </div>
         <div class="seat-btns">
           <button type="button" data-act="calibrate" data-seat="${s.seat}" ${s.seated ? '' : 'disabled'}>Calibrate</button>
           <button type="button" class="quiet" data-act="kick" data-seat="${s.seat}" ${s.seated ? '' : 'disabled'}>Free seat</button>
         </div>
-      </div>`).join('');
+      </div>`).join(''));
+    const cell = (v) => `<span class="mode-n">${v == null ? '' : esc(v)}</span>`;
     const course = (c) => `
-      <button type="button" class="mode card setting-${esc(c.setting)}" data-act="mode" data-id="${esc(c.id)}" ${d.canCourse ? '' : 'disabled'}>
-        <span class="mode-name">${esc(c.name)}</span>
-        <span class="mode-sub">${c.par ? `9 holes. Par ${c.par}. ${Math.round(c.lengthM)} m.` : '9 holes.'}</span>
-        <span class="mode-desc">${esc(c.description || '')}</span>
+      <button type="button" class="mode setting-${esc(c.setting)}" data-act="mode" data-id="${esc(c.id)}" ${d.canCourse ? '' : 'disabled'}>
+        <i class="mode-mark"></i>
+<span class="mode-name">${esc(c.name)}</span><span class="mode-desc">${esc(c.description || '')}</span>
+        ${cell(9)}${cell(c.par || null)}${cell(c.par ? Math.round(c.lengthM) : null)}
         <span class="mode-need">${d.canCourse ? 'Two player stroke play' : 'Needs two players'}</span>
       </button>`;
-    $('modes').innerHTML = `
-      <button type="button" class="mode card setting-range" data-act="mode" data-id="range" ${d.canRange ? '' : 'disabled'}>
-        <span class="mode-name">Driving range</span>
-        <span class="mode-sub">Every number for every shot.</span>
-        <span class="mode-desc"></span>
+    setHtml($('modes'), `
+      <div class="mode-head"><span></span><span>Course</span><span>Holes</span><span>Par</span><span>Metres</span><span></span></div>
+      <button type="button" class="mode setting-range" data-act="mode" data-id="range" ${d.canRange ? '' : 'disabled'}>
+        <i class="mode-mark"></i>
+<span class="mode-name">Driving range</span><span class="mode-desc">Every number for every shot.</span>
+        ${cell(null)}${cell(null)}${cell(null)}
         <span class="mode-need">${d.canRange ? 'One or two players' : 'Needs one player'}</span>
-      </button>${d.courses.map(course).join('')}`;
+      </button>${d.courses.map(course).join('')}`);
     $('camera-text').textContent = d.camera.text;
+    // A spare phone can be the body camera. Its join code is shown only when the game offers one.
+    const camUrl = d.camUrl || '';
+    if (camUrl !== lastCam) {
+      lastCam = camUrl;
+      $('cam-qr').innerHTML = camUrl ? qrSvg(camUrl) : '';
+    }
+    $('cam-line').textContent = camUrl ? d.camLine || '' : '';
+    show($('cam-join'), !!camUrl);
   };
 
+  // videoEl is a <video>, or a <canvas> when the picture comes from a camera phone.
   ui.setCamera = ({ videoEl, text }) => {
     const box = $('camera-box');
     if (videoEl && videoEl.parentNode !== box) {
       box.textContent = '';
-      videoEl.muted = true;
-      videoEl.playsInline = true;
+      if ('muted' in videoEl) videoEl.muted = true;
+      if ('playsInline' in videoEl) videoEl.playsInline = true;
       box.appendChild(videoEl);
     }
     show(box, !!videoEl);
@@ -110,30 +140,38 @@ export function createUi() {
     const el = $('calibrate');
     show(el, !!d);
     if (!d) return;
-    const cells = [0, 1, 2].map((i) => `<div class="cal-swing ${d.swings[i] ? 'done' : ''}"><span>Swing ${i + 1}</span><b>${esc(d.swings[i] || '')}</b></div>`).join('');
-    el.innerHTML = `<div class="panel card" style="--accent:${esc(d.color)}">
-      <h2>Calibration for ${esc(d.name)}</h2>
+    const cells = [0, 1, 2].map((i) => `<div class="cal-swing ${d.swings[i] ? 'done' : ''}"><span>Swing ${i + 1}</span><div class="v">${d.swings[i] ? figure(d.swings[i]) : ''}</div></div>`).join('');
+    setHtml(el, `<div class="panel sheet" style="--accent:${esc(d.color)}">
+      <h2><i class="mark"></i>Calibration for ${esc(d.name)}</h2>
       <p>Three normal full swings with the driver. Raw head speed is shown for each.</p>
       <div class="cal-swings">${cells}</div>
       <p class="cal-msg">${esc(d.message)}</p>
-      <button type="button" class="quiet" data-act="cancel-cal">Cancel</button></div>`;
+      <button type="button" class="quiet" data-act="cancel-cal">Cancel</button></div>`);
   };
 
   ui.setHole = (d) => {
     const el = $('hole-card');
     show(el, !!d);
     if (!d) return;
-    el.innerHTML = `<div class="hole-title">${esc(d.title)}</div><div class="hole-sub">${esc(d.sub || '')}</div>
-      <div class="hole-name">${esc([d.name, d.course].filter(Boolean).join('. '))}</div>`;
+    // "Hole 7" is set like a tee sign: a small word over a large number.
+    const m = /^Hole (\d+)$/.exec(d.title || '');
+    const name = [d.name, d.course].filter(Boolean).join('. ');
+    setHtml(el, `${m ? `<div class="hole-no"><span>Hole</span><b>${m[1]}</b></div>` : ''}
+      <div class="hole-text">${m ? '' : `<div class="hole-title">${esc(d.title)}</div>`}
+        <div class="hole-sub">${esc(d.sub || '')}</div>
+        ${name ? `<div class="hole-name">${esc(name)}</div>` : ''}</div>`);
   };
 
   ui.setPlayers = (list) => {
-    $('players').innerHTML = list.map((p) => `
-      <div class="player card ${p.active ? 'active' : ''}" style="--accent:${esc(p.color)}">
-        <div class="player-name"><span class="dot ${p.connected ? 'on' : 'off'}"></span>${esc(p.name)}</div>
-        <div class="player-score"><b>${esc(p.main)}</b><span>${esc(p.sub)}</span></div>
-        <div class="player-note">${esc(p.connected ? p.note : 'Phone is reconnecting')}</div>
-      </div>`).join('');
+    setHtml($('players'), list.map((p) => `
+      <div class="player ${p.active ? 'active' : ''}" style="--accent:${esc(p.color)}">
+        <i class="mark"></i>
+        <div class="player-id">
+          <div class="player-name">${esc(p.name)}</div>
+          <div class="player-note"><span class="dot ${p.connected ? 'on' : 'off'}"></span>${esc(p.connected ? p.note : 'Phone is reconnecting')}</div>
+        </div>
+        ${p.main !== '' && p.main != null ? `<div class="player-score"><b>${esc(p.main)}</b><span>${esc(p.sub)}</span></div>` : ''}
+      </div>`).join(''));
   };
 
   ui.setTurn = (d) => {
@@ -141,18 +179,18 @@ export function createUi() {
     show(el, !!d);
     if (!d) return;
     const facts = [];
-    if (d.distanceText) facts.push(`<div class="fact"><span>To the pin</span><b>${esc(d.distanceText)}</b></div>`);
-    facts.push(`<div class="fact"><span>Club</span><b>${esc(d.clubName)}</b><i>${d.clubCarryM ? `about ${d.clubCarryM} m` : ''}</i></div>`);
-    facts.push(`<div class="fact"><span>Lie</span><b>${esc(d.lie)}</b></div>`);
+    if (d.distanceText) facts.push(`<div class="fact lead"><span>To the pin</span><div class="v">${figure(d.distanceText)}</div></div>`);
+    facts.push(`<div class="fact"><span>Club</span><div class="v"><b>${esc(d.clubName)}</b></div><em>${d.clubCarryM ? `about ${d.clubCarryM} m` : ''}</em></div>`);
+    facts.push(`<div class="fact"><span>Lie</span><div class="v"><b>${esc(d.lie)}</b></div></div>`);
     if (d.elevationM != null) {
       const e = d.elevationM;
       const txt = d.isPutt
         ? (Math.abs(e) < 0.01 ? 'Level' : `${Math.round(Math.abs(e) * 100)} cm ${e > 0 ? 'uphill' : 'downhill'}`)
         : (Math.abs(e) < 0.5 ? 'Level' : `${Math.abs(e).toFixed(0)} m ${e > 0 ? 'uphill' : 'downhill'}`);
-      facts.push(`<div class="fact"><span>Slope</span><b>${txt}</b></div>`);
+      facts.push(`<div class="fact"><span>Slope</span><div class="v">${figure(txt)}</div></div>`);
     }
     el.style.setProperty('--accent', d.color);
-    el.innerHTML = `<div class="turn-who"><b>${esc(d.name)}</b><span>${esc(d.strokeText || '')}</span><span>${esc(d.aimText || '')}</span></div>${facts.join('')}`;
+    setHtml(el, `<div class="turn-who"><b><i class="mark"></i><span>${esc(d.name)}</span></b><span>${esc(d.strokeText || '')}</span><span>${esc(d.aimText || '')}</span></div>${facts.join('')}`);
   };
 
   ui.setWind = (w) => {
@@ -160,7 +198,7 @@ export function createUi() {
     if (!w) return;
     $('wind-needle').setAttribute('transform', `rotate(${w.relDeg.toFixed(0)})`);
     $('wind-needle').style.opacity = w.speed < 0.5 ? 0.25 : 1;
-    $('wind-speed').textContent = `${w.speed.toFixed(1)} m/s`;
+    setHtml($('wind-speed'), figure(`${w.speed.toFixed(1)} m/s`));
     $('wind-word').textContent = w.word;
   };
 
@@ -181,7 +219,10 @@ export function createUi() {
     const el = $('flight');
     show(el, !!d);
     if (!d) return;
-    el.textContent = d.isPutt ? `${d.distM.toFixed(1)} m` : `${d.distM.toFixed(0)} m   Height ${Math.max(0, d.heightM).toFixed(0)} m`;
+    setHtml(el, d.isPutt
+      ? `<div class="fig"><span>Rolling</span><div class="v">${figure(`${d.distM.toFixed(1)} m`)}</div></div>`
+      : `<div class="fig"><span>Distance</span><div class="v">${figure(`${d.distM.toFixed(0)} m`)}</div></div>
+         <div class="fig"><span>Height</span><div class="v">${figure(`${Math.max(0, d.heightM).toFixed(0)} m`)}</div></div>`);
   };
 
   function renderShot() {
@@ -189,16 +230,22 @@ export function createUi() {
     const full = !!n && (!shotCompact || shotDetail);
     show($('shot-compact'), !!n && shotCompact);
     show($('shot-full'), full);
-    if (!n) { $('inset-body').innerHTML = ''; return; }
+    if (!n) { setHtml($('inset-body'), ''); return; }
+    // The five headline numbers lead, the first one largest. They are what is read from across the room.
+    const heads = n.compact.map((r, i) => fig(r, i === 0 ? 'lead' : '')).join('');
     // With the full panel open the same numbers are in it, so the row shrinks to its hint.
-    $('shot-compact').innerHTML = `${full ? '' : n.compact.map((r) => `<div class="fact"><span>${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join('')}
-      <div class="tab-hint">Tab shows ${shotDetail ? 'less' : 'more'}</div>`;
-    // On a course the panel shares the column with two score cards, so the ball rows go in two columns.
+    setHtml($('shot-compact'), `${full ? '' : heads}<div class="tab-hint">Tab shows ${shotDetail ? 'less' : 'more'}</div>`);
+    // The headline numbers are not repeated in the detail rows below them.
+    const lead = new Set(n.compact.map((r) => r.label));
+    const rest = (list) => list.filter((r) => !lead.has(r.label));
     const flags = n.flags.map((f) => `<div class="flag">${esc(f)}</div>`).join('');
     const body = n.body ? `<h3>Body${n.bodyNote ? ` <em>${esc(n.bodyNote)}</em>` : ''}</h3><div class="nums-2">${rows(n.body)}</div>` : '';
-    $('shot-full').innerHTML = `<h3>Swing <em>${esc(n.clubName)}</em></h3>${rows(n.swing)}${flags}<h3>Ball</h3>${shotCompact ? `<div class="nums-2">${rows(n.ball)}</div>` : rows(n.ball)}${body}`;
-    $('inset-body').innerHTML = n.body
-      ? `${rows(n.body.slice(0, 3))}${n.bodyNote ? `<div class="flag">${esc(n.bodyNote)}</div>` : ''}` : '';
+    setHtml($('shot-full'), `<div class="shot-club"><span>Last shot</span><b>${esc(n.clubName)}</b></div>
+      ${heads ? `<div class="figs">${heads}</div>` : ''}${flags}
+      <h3>Swing</h3><div class="nums-2">${rows(heads ? rest(n.swing) : n.swing)}</div>
+      <h3>Ball</h3><div class="nums-2">${rows(heads ? rest(n.ball) : n.ball)}</div>${body}`);
+    setHtml($('inset-body'), n.body
+      ? `${rows(n.body.slice(0, 3))}${n.bodyNote ? `<div class="flag">${esc(n.bodyNote)}</div>` : ''}` : '');
   }
 
   ui.showShot = (numbers, { compact = true } = {}) => {
@@ -231,11 +278,18 @@ export function createUi() {
     const el = $('history');
     show(el, !!list);
     if (!list) return;
-    const head = '<tr><th>No.</th><th>Player</th><th>Club</th><th>Head m/s</th><th>Ball m/s</th><th>Launch</th><th>Spin</th><th>Face to path</th><th>Carry m</th><th>Total m</th><th>Offline</th></tr>';
-    const body = list.map((r) => `<tr style="--accent:${esc(r.color)}"><td>${r.n}</td><td class="who">${esc(r.name)}</td><td>${esc(r.club)}</td>
+    const head = '<tr><th>No.</th><th class="who">Player</th><th class="who">Club</th><th>Head<br>m/s</th><th>Ball<br>m/s</th><th>Launch</th><th>Spin<br>rpm</th><th>Face<br>to path</th><th class="key">Carry<br>m</th><th>Total<br>m</th><th>Offline</th></tr>';
+    const body = list.map((r) => `<tr style="--accent:${esc(r.color)}"><td>${r.n}</td><td class="who"><i class="mark"></i>${esc(r.name)}</td><td class="club">${esc(r.club)}</td>
       <td>${esc(r.head)}</td><td>${esc(r.ball)}</td><td>${esc(r.launch)}°</td><td>${esc(r.spin)}</td><td>${esc(r.f2p)}</td>
-      <td><b>${esc(r.carry)}</b></td><td>${esc(r.total)}</td><td>${esc(r.offline)}</td></tr>`).join('');
-    el.innerHTML = `<h3>Shot history</h3><table>${head}${body || '<tr><td colspan="11" class="empty">No shots yet.</td></tr>'}</table>`;
+      <td class="key">${esc(r.carry)}</td><td>${esc(r.total)}</td><td>${esc(r.offline)}</td></tr>`).join('');
+    setHtml(el, `<h3>Shot history</h3><table>${head}${body || '<tr><td colspan="11" class="empty">No shots yet.</td></tr>'}</table>`);
+  };
+
+  // Printed card conventions: a circle is under par, a square is over par, doubled for two or more.
+  const mark = (s, par) => {
+    if (s == null) return '';
+    const diff = s - par;
+    return diff <= -2 ? 'under eagle' : diff === -1 ? 'under birdie' : diff === 0 ? 'even' : diff === 1 ? 'over bogey' : 'over double';
   };
 
   ui.showScorecard = (d) => {
@@ -245,17 +299,20 @@ export function createUi() {
     const holes = d.holeNumbers.map((n) => `<th>${n}</th>`).join('');
     const pars = d.pars.map((p) => `<td>${p}</td>`).join('');
     const parTotal = d.pars.reduce((a, b) => a + b, 0);
-    const cls = (s, par) => (s == null ? '' : s < par ? 'under' : s > par ? 'over' : 'even');
-    const players = d.players.map((p) => `<tr class="${d.leader === p.seat ? 'lead' : ''}" style="--accent:${esc(p.color)}">
-      <th class="who">${esc(p.name)}</th>${d.pars.map((par, i) => `<td class="${cls(p.holes[i], par)}">${p.holes[i] ?? ''}</td>`).join('')}
-      <td class="tot">${p.total}</td><td class="tot">${esc(p.toParText)}</td></tr>`).join('');
-    el.innerHTML = `<div class="panel card">
-      <h2>${esc(d.title)}</h2>
-      ${d.result ? `<div class="result">${esc(d.result)}</div>` : ''}
-      <div class="course-name">${esc(d.courseName || '')}</div>
-      <table><tr><th class="who">Hole</th>${holes}<th>Total</th><th>To par</th></tr>
-      <tr class="par"><th class="who">Par</th>${pars}<td class="tot">${parTotal}</td><td></td></tr>${players}</table>
-      <p class="hint">${esc(d.hint)}</p></div>`;
+    const players = d.players.map((p) => `<tr class="who-row ${d.leader === p.seat ? 'lead' : ''}" style="--accent:${esc(p.color)}">
+      <th class="who"><i class="mark"></i>${esc(p.name)}</th>${d.pars.map((par, i) => `<td class="${mark(p.holes[i], par)}"><span>${p.holes[i] ?? ''}</span></td>`).join('')}
+      <td class="tot">${p.total}</td><td class="tot par-diff ${p.toPar < 0 ? 'under' : ''}">${esc(p.toParText)}</td></tr>`).join('');
+    setHtml(el, `<div class="panel sheet card-sheet ${d.final ? 'final' : ''}">
+      <div class="card-head">
+        <div><div class="course-name">${esc(d.courseName || '')}</div><h2>${esc(d.title)}</h2></div>
+        ${d.result ? `<div class="result">${esc(d.result)}</div>` : ''}
+      </div>
+      <table><tr class="head"><th class="who">Hole</th>${holes}<th class="tot">Total</th><th class="tot">To par</th></tr>
+      <tr class="par"><th class="who">Par</th>${pars}<td class="tot">${parTotal}</td><td class="tot"></td></tr>${players}</table>
+      <div class="card-foot">
+        <p class="card-key"><i class="key-under"></i>Under par<i class="key-over"></i>Over par</p>
+        <p class="hint">${esc(d.hint)}</p>
+      </div></div>`);
   };
 
   ui.setDebug = (d) => {

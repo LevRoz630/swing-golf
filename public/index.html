@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Swing Golf</title>
   <link rel="icon" href="data:,">
+  <link rel="preload" href="/vendor/fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/vendor/fonts/libre-caslon-text-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/host.css">
   <script type="importmap">
   { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }
@@ -15,34 +17,39 @@
   <canvas id="world"></canvas>
 
   <div id="hud" class="hidden">
-    <div id="hole-card" class="card"></div>
-    <div id="history" class="card hidden"></div>
+    <div id="top-left">
+      <div id="sign-row">
+        <div id="hole-card" class="board"></div>
+        <button id="quit" type="button">Lobby</button>
+      </div>
+      <div id="history" class="sheet hidden"></div>
+    </div>
     <div id="inset" class="hidden">
       <div id="inset-label"></div>
       <div id="inset-body"></div>
     </div>
     <div id="right-col">
       <div id="players"></div>
-      <div id="wind" class="card hidden">
+      <div id="wind" class="sheet hidden">
         <svg id="wind-arrow" viewBox="-50 -50 100 100" aria-hidden="true">
           <circle r="46" class="wind-ring"/>
-          <g id="wind-needle"><path d="M0 -34 L15 4 L5 4 L5 34 L-5 34 L-5 4 L-15 4 Z"/></g>
+          <path class="wind-tick" d="M0 -46 V-38 M46 0 H38 M0 46 V38 M-46 0 H-38"/>
+          <g id="wind-needle"><path d="M0 -36 L14 -8 L4.5 -8 L4.5 34 L-4.5 34 L-4.5 -8 L-14 -8 Z"/></g>
         </svg>
         <div>
           <div id="wind-speed"></div>
           <div id="wind-word"></div>
         </div>
       </div>
-      <div id="shot-full" class="card hidden"></div>
+      <div id="shot-full" class="sheet hidden"></div>
     </div>
     <div id="banner" class="hidden"></div>
     <div id="prompt" class="hidden"></div>
-    <div id="flight" class="hidden"></div>
     <div id="bottom">
-      <div id="shot-compact" class="card hidden"></div>
-      <div id="turn" class="card hidden"></div>
+      <div id="flight" class="hidden"></div>
+      <div id="shot-compact" class="sheet hidden"></div>
+      <div id="turn" class="board hidden"></div>
     </div>
-    <button id="quit" type="button">Lobby</button>
   </div>
 
   <div id="lobby">
@@ -50,24 +57,47 @@
       <h1>Swing Golf</h1>
       <p>Two players. Your phone is the club.</p>
     </header>
-    <section id="join" class="card">
-      <div id="qr"></div>
-      <div id="join-text">
-        <div class="label">Scan with your phone camera</div>
-        <div id="join-code"></div>
-        <div class="label">Or type this address</div>
-        <div id="join-url"></div>
-        <p class="hint">The phone will warn about the certificate. Choose Advanced, then continue.</p>
-        <p class="hint">Use a wrist strap or put the phone in a sock before you swing.</p>
+    <section id="join">
+      <h2>Join with your phone</h2>
+      <div id="join-main">
+        <div id="qr"></div>
+        <ol id="join-steps">
+          <li>Scan the square with your phone camera.</li>
+          <li>The phone will warn about the certificate. Choose Advanced, then continue.</li>
+          <li>Type your name and tap Start.</li>
+        </ol>
+      </div>
+      <div id="join-stub">
+        <div>
+          <div class="label">Game code</div>
+          <div id="join-code"></div>
+        </div>
+        <div id="join-alt">
+          <div class="label">No scanner? Type this address</div>
+          <div id="join-url"></div>
+        </div>
         <button id="new-session" type="button" class="quiet">New join code</button>
       </div>
+      <p id="join-rule">Use a wrist strap or put the phone in a sock before you swing.</p>
     </section>
-    <section id="seats"></section>
-    <section id="camera" class="card">
-      <div id="camera-box"></div>
-      <p id="camera-text">Camera is starting.</p>
-    </section>
-    <section id="modes"></section>
+    <div id="roster">
+      <h2 class="rule-head">Players</h2>
+      <section id="seats"></section>
+      <h2 class="rule-head">Camera</h2>
+      <section id="camera">
+        <div id="camera-box"></div>
+        <p id="camera-text">Camera is starting.</p>
+        <div id="cam-join" class="hidden">
+          <div id="cam-qr"></div>
+          <div>
+            <div class="label">Camera phone (optional)</div>
+            <p id="cam-line"></p>
+          </div>
+        </div>
+      </section>
+      <h2 class="rule-head">Play</h2>
+      <section id="modes"></section>
+    </div>
     <div id="keys" class="hidden">Debug mode. Keys 1 and 2 pick a seat. Enter is Ready. Hold Space to swing. Arrows set aim and club.</div>
   </div>
 

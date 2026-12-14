@@ -1,15 +1,25 @@
-/* Owner: server-phone. Phone controller. Dark, large targets, nothing scrolls while playing. */
+/* Owner: server-phone. Phone controller. Paper and ink so it reads in a bright room.
+   Large targets at the bottom for one thumb, nothing scrolls while playing.
+   Same look as the host page: see docs/design/REPORT.md. */
+
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-display: swap; src: url("/vendor/fonts/barlow-condensed-500.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url("/vendor/fonts/barlow-condensed-600.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url("/vendor/fonts/barlow-condensed-700.woff2") format("woff2"); }
+@font-face { font-family: "Libre Caslon Text"; font-weight: 700; font-display: swap; src: url("/vendor/fonts/libre-caslon-text-700.woff2") format("woff2"); }
 
 :root {
-  --bg: #10161c;
-  --panel: #1a232c;
-  --line: #2b3844;
-  --text: #f1f4f6;
-  --dim: #9aa8b4;
-  --accent: #e8553a;
-  --ok: #49c774;
-  --warn: #f0b23c;
-  --bad: #e5544b;
+  --board: #0f2a1d;
+  --paper: #f4eedc;
+  --paper-2: #e7dec4;
+  --ink: #16211a;
+  --ink-2: #4d5849;
+  --cream: #f4eedc;
+  --flag: #b82c17;
+  --yellow: #f5c829;
+  --lamp: #3fb468;
+  --accent: #f4eedc;         /* the player's tee marker colour, sent by the laptop */
+  --sign: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif;
+  --book: "Libre Caslon Text", "Iowan Old Style", Georgia, "Times New Roman", serif;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -17,9 +27,10 @@
 html, body {
   margin: 0;
   height: 100%;
-  background: var(--bg);
-  color: var(--text);
-  font: 17px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 21px/1.22 var(--sign);
+  font-variant-numeric: lining-nums;
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
 }
@@ -40,123 +51,135 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
+  background: var(--board);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-/* Connection bar */
+/* Connection bar: a strip of the green board. */
 #bar {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  font-size: 15px;
-  border-bottom: 1px solid var(--line);
-  border-top: 4px solid var(--accent);
+  gap: 9px;
+  padding: 9px 14px 10px;
+  font-size: 19px;
+  font-weight: 600;
+  background: var(--board);
+  color: var(--cream);
 }
-#bar #who { margin-left: auto; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--warn); flex: none; }
-.dot.on { background: var(--ok); }
-.dot.wait { background: var(--warn); }
-.dot.off { background: var(--bad); animation: blink 1s steps(2) infinite; }
+#who { margin-left: auto; display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 58%; }
+#who:not(:empty)::before { content: ""; width: 14px; height: 14px; margin-right: 8px; background: var(--accent); flex: none; }
+.dot { width: 12px; height: 12px; background: var(--yellow); flex: none; }
+.dot.on { background: var(--lamp); }
+.dot.wait { background: var(--yellow); }
+.dot.off { background: #ff6a4d; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0.3; } }
 
-section { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px; }
+/* The safety line, set like the local rule on a scorecard. Always on screen. */
+.safety { flex: none; margin: 0; padding: 7px 14px 8px; background: var(--yellow); color: var(--ink); font-size: 18px; font-weight: 600; line-height: 1.15; }
 
-h1 { margin: 6px 0 10px; font-size: 28px; line-height: 1.15; }
+section { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px; background: var(--paper); }
+
+h1 { margin: 4px 0 8px; font-family: var(--book); font-weight: 700; font-size: 30px; line-height: 1.12; letter-spacing: -0.01em; }
 p { margin: 6px 0; }
-.dim { color: var(--dim); font-size: 15px; }
-.msg { color: var(--warn); }
-.safety { border-left: 4px solid var(--warn); padding: 6px 10px; background: var(--panel); border-radius: 4px; font-size: 15px; }
-.grip { color: var(--dim); font-size: 15px; }
+.dim { color: var(--ink-2); font-size: 19px; }
+.msg { color: var(--flag); font-weight: 600; }
+.grip { color: var(--ink-2); font-size: 19px; line-height: 1.18; }
 
 /* Join */
 #join, #full { overflow-y: auto; -webkit-user-select: text; user-select: text; }
-label { display: block; margin: 12px 0 4px; color: var(--dim); font-size: 15px; }
+label { display: block; margin: 12px 0 4px; font-size: 15px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-2); }
 input {
   width: 100%;
-  padding: 14px 12px;
+  padding: 10px 12px 12px;
   font: inherit;
-  font-size: 22px;
-  color: var(--text);
-  background: var(--panel);
-  border: 2px solid var(--line);
-  border-radius: 10px;
+  font-weight: 600;
+  font-size: 28px;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
   -webkit-user-select: text;
   user-select: text;
 }
-input:focus { outline: none; border-color: var(--accent); }
-#code { text-transform: uppercase; letter-spacing: 0.3em; }
-#join .safety { margin: 18px 0; }
+input::placeholder { color: #9aa08f; font-weight: 500; font-size: 22px; letter-spacing: 0; }
+input:focus { outline: 3px solid var(--yellow); outline-offset: 1px; }
+#code { text-transform: uppercase; letter-spacing: 0.3em; font-weight: 700; }
+#code::placeholder { text-transform: none; }
+#start { margin-top: 20px; }
 
-/* Buttons */
+/* Buttons: plates with square corners. The side buttons are paper, the main ones are the green board. */
 button {
   font: inherit;
   font-weight: 600;
-  color: var(--text);
-  background: var(--panel);
-  border: 2px solid var(--line);
-  border-radius: 14px;
+  color: var(--ink);
+  background: var(--paper-2);
+  border: 2px solid var(--ink);
+  border-radius: 3px;
   touch-action: none;
 }
-button:active, button.down { filter: brightness(1.35); transform: scale(0.98); }
-button:disabled { opacity: 0.4; }
-.big { width: 100%; min-height: 72px; font-size: 24px; }
-.primary { background: var(--accent); border-color: transparent; color: #fff; }
-.small { align-self: flex-start; padding: 10px 14px; margin-top: 8px; }
+button:active, button.down { background: var(--ink); color: var(--paper); }
+button:disabled { opacity: 0.38; }
+.big { width: 100%; min-height: 72px; font-size: 30px; font-weight: 700; letter-spacing: 0.03em; }
+.primary { background: var(--board); color: var(--cream); border-color: var(--board); box-shadow: inset 0 0 0 5px var(--board), inset 0 0 0 6.5px rgba(244, 238, 220, 0.5); }
+.primary:active, .primary.down { background: #1d4d36; color: #fff; }
+.small { align-self: flex-start; padding: 8px 14px 10px; margin-top: 8px; }
 
 /* Play */
-#play { padding-bottom: 10px; }
+#play { padding-bottom: 12px; }
 #info { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-#lines { list-style: none; margin: 0 0 8px; padding: 0; font-size: 19px; }
-#lines li { padding: 2px 0; }
+#lines { list-style: none; margin: 0 0 8px; padding: 0; font-size: 23px; line-height: 1.2; }
+#lines li { padding: 3px 0 4px; border-bottom: 1px solid rgba(22, 33, 26, 0.22); }
+#lines li:first-child { border-top: 2px solid var(--ink); }
 #controls { flex: none; display: flex; flex-direction: column; gap: 10px; }
 .row { display: flex; align-items: stretch; gap: 8px; }
-.row .side { flex: 1 1 0; min-height: 68px; font-size: 20px; }
-.row .mid { flex: 0 0 30%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.cap { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; }
-#clubName { font-size: 18px; font-weight: 700; }
+.row .side { flex: 1 1 0; min-height: 66px; font-size: 25px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.row .mid { flex: 0 0 31%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.1; }
+.cap { color: var(--ink-2); font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; }
+#clubName { font-size: 25px; font-weight: 700; }
+.tri { width: 0; height: 0; border: 9px solid transparent; }
+.tri.left { border-left-width: 0; border-right: 13px solid currentColor; }
+.tri.right { border-right-width: 0; border-left: 13px solid currentColor; }
 /* The ready button sits at the bottom, where both thumbs rest in a club grip. */
-.huge { min-height: 30vh; font-size: 40px; border-radius: 22px; }
-#controls .safety { flex: none; margin: 0; }
+.huge { min-height: 30vh; font-size: 58px; text-transform: uppercase; letter-spacing: 0.06em; box-shadow: inset 0 0 0 7px var(--board), inset 0 0 0 9px rgba(244, 238, 220, 0.5); }
 
 /* Short screens (a small phone with the browser bars showing): smaller buttons so the text
-   block keeps its room. The safety line is in #controls and is never clipped. */
+   block keeps its room. The safety line is outside the sections and is never clipped. */
 @media (max-height: 700px) {
-  h1 { font-size: 24px; margin: 2px 0 6px; }
-  #lines { font-size: 17px; margin-bottom: 4px; }
-  #lines li { padding: 1px 0; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  #lines { font-size: 21px; margin-bottom: 4px; }
+  #lines li { padding: 2px 0 3px; }
   section { padding: 10px 14px; }
   #controls { gap: 8px; }
-  .row .side { min-height: 54px; font-size: 18px; }
-  .huge { min-height: 20vh; font-size: 34px; }
-  .safety, .grip { font-size: 14px; }
+  .row .side { min-height: 54px; font-size: 23px; }
+  .huge { min-height: 21vh; font-size: 50px; }
+  .safety { font-size: 17px; padding: 5px 14px 6px; }
+  .grip { font-size: 17.5px; }
 }
 @media (max-height: 580px) {
-  #bar { padding: 6px 14px; }
+  #bar { padding: 5px 14px 6px; }
   .row .side { min-height: 46px; }
-  .huge { min-height: 17vh; font-size: 30px; }
+  .huge { min-height: 17vh; font-size: 42px; }
 }
 
 /* Full */
-.seatRow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.seatRow .nm { flex: 1; font-size: 20px; overflow: hidden; text-overflow: ellipsis; }
-.seatRow button { min-height: 56px; padding: 0 16px; }
+.seatRow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(22, 33, 26, 0.22); }
+.seatRow:first-child { border-top: 2px solid var(--ink); }
+.seatRow .nm { flex: 1; font-family: var(--book); font-weight: 700; font-size: 22px; overflow: hidden; text-overflow: ellipsis; }
+.seatRow button { min-height: 56px; padding: 0 16px; font-size: 22px; }
 
-/* Armed */
+/* Armed: the whole lower screen turns into the green board. Touches are ignored. */
 #armed {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  background: #05080a;
+  background: var(--board);
+  color: var(--cream);
   align-items: center;
   justify-content: center;
   text-align: center;
   touch-action: none;
-  border: 6px solid var(--accent);
+  box-shadow: inset 0 0 0 8px var(--board), inset 0 0 0 14px var(--accent);
 }
-#armed h1 { font-size: 34px; }
-#armed p { color: var(--dim); }
+#armed h1 { font-size: 44px; margin: 0 12px; }
+#armed p { color: var(--yellow); font-weight: 600; font-size: 24px; }
 
 /* Motion permission sheet */
 #motion {
@@ -164,7 +187,6 @@ button:disabled { opacity: 0.4; }
   left: 0; right: 0; bottom: 0;
   z-index: 20;
   padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
-  background: var(--bg);
-  border-top: 2px solid var(--accent);
+  background: var(--paper);
+  border-top: 3px solid var(--ink);
 }
-#motion .safety { margin-bottom: 12px; }

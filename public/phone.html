@@ -4,11 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#10161c">
+  <meta name="theme-color" content="#0f2a1d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Swing Golf</title>
   <link rel="icon" href="data:,">
+  <link rel="preload" href="/vendor/fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/phone.css">
 </head>
 <body>
@@ -18,6 +19,8 @@
       <span id="conn">Connecting.</span>
       <span id="who"></span>
     </header>
+    <!-- The local rule. It stays on every screen, above the thumbs. -->
+    <p id="safety" class="safety">Use a wrist strap or put the phone in a sock before you swing.</p>
 
     <!-- First visit, or after the seat was freed -->
     <section id="join" hidden>
@@ -27,7 +30,6 @@
       <input id="code" type="text" inputmode="text" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Code on the laptop">
       <label for="name">Your name</label>
       <input id="name" type="text" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Name">
-      <p class="safety">Use a wrist strap or put the phone in a sock before you swing.</p>
       <button id="start" class="big primary" type="button">Start</button>
     </section>
 
@@ -55,18 +57,16 @@
           <button id="clubShorter" class="side" type="button">Shorter</button>
         </div>
         <div id="aimRow" class="row" hidden>
-          <button id="aimLeft" class="side" type="button">&#9664; Left</button>
+          <button id="aimLeft" class="side" type="button"><i class="tri left"></i>Left</button>
           <div class="mid"><span class="cap">Aim</span></div>
-          <button id="aimRight" class="side" type="button">Right &#9654;</button>
+          <button id="aimRight" class="side" type="button">Right<i class="tri right"></i></button>
         </div>
-        <button id="ok" class="big" type="button" hidden>OK</button>
-        <!-- Kept beside Ready, outside the text block, so a short screen can never cut it off. -->
-        <p id="safety" class="safety" hidden>Use a wrist strap or put the phone in a sock before you swing.</p>
+        <button id="ok" class="big primary" type="button" hidden>OK</button>
         <button id="ready" class="big primary huge" type="button" hidden>Ready</button>
       </div>
     </section>
 
-    <!-- Armed: dark panel, touches ignored, samples streaming -->
+    <!-- Armed: dark board, touches ignored, samples streaming -->
     <section id="armed" hidden>
       <h1 id="armedTitle"></h1>
       <p id="armedNote"></p>
@@ -74,7 +74,6 @@
 
     <!-- Shown on top of everything while motion data is not flowing yet -->
     <div id="motion" hidden>
-      <p class="safety">Use a wrist strap or put the phone in a sock before you swing.</p>
       <button id="motionBtn" class="big primary" type="button">Tap to turn on motion</button>
     </div>
   </div>
