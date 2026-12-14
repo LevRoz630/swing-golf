@@ -245,8 +245,10 @@ export function createGame(deps) {
     }
     const hole = r.hole;
     const tee = hole.tees[0].pos;
-    const far = (hole.centerline && hole.centerline[hole.centerline.length - 1]) || hole.pin;
-    const aim = bearingBetween(tee, far);
+    // Straight down the middle of the range. The pin is the 50 m target, which sits left of the middle,
+    // so aiming at it sent a driver toward the left edge.
+    const b = hole.bounds;
+    const aim = b ? bearingBetween(tee, [(b.minX + b.maxX) / 2, b.minZ]) : bearingBetween(tee, hole.pin);
     view = 'range';
     range = { course: r.course, hole, terrain, tee: [tee[0], terrain.heightAt(tee[0], tee[1]), tee[1]], baseAim: aim,
       perSeat: { 1: { clubId: 'DR', aimDeg: aim }, 2: { clubId: 'DR', aimDeg: aim } }, history: [], shots: 0 };
@@ -278,7 +280,7 @@ export function createGame(deps) {
         // Keep the last 10 trails under their own ids. The seat trail is reused for the next shot.
         const ok = safe(() => { world.setTrail(`range-${R.shots % 10}`, b.shot.points, { color: colorFor(seat) }); return true; }, false);
         if (ok) safe(() => world.setTrail(seat, null));
-        return { phoneTitle: `Carry ${metres(b.shot.carryM)}` };
+        return { phoneTitle: b.result.isPutt ? `Rolled ${metres(b.shot.totalM, 1)}` : `Carry ${metres(b.shot.carryM)}` };
       },
       onDone: () => { if (range === R) rangeTurn(seated(seat) ? seat : seatedSeats()[0] || seat); } });
   }

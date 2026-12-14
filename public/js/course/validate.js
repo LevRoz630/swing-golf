@@ -3,14 +3,17 @@
 
 import { SURFACE, SURFACES } from '../shared/constants.js';
 import { pointInPolygon, distToPolygonEdge, groundDist } from '../shared/geom.js';
+import { getClub } from '../shared/clubs.js';
 import { createTerrain } from './terrain.js';
 import { pathLength, pathPoint, routedCenterline, surfaceExact } from './build.js';
 
 export const PAR_LENGTH = { 3: [110, 200], 4: [250, 410], 5: [430, 510] };
 export const WIND_RANGE = { links: [5, 9], parkland: [1, 3], canyon: [2, 5] };
 export const MAX_TRIANGLES = 150000;
-// Reference player from shared/clubs.js: driver 220 m total from the tee, 3 wood 200 m from the ground.
-const TEE_SHOT_M = 220, GROUND_SHOT_M = 200, ROLL_M = 12;
+// Reference player, read from shared/clubs.js so the check follows the clubs: driver total from the tee,
+// 3 wood total from the ground. (These were fixed at 220 and 200 and went stale when the clubs were retuned
+// to 203 and 189, which let two par 4 holes through that needed three full shots.)
+const TEE_SHOT_M = getClub('DR').typicalTotalM, GROUND_SHOT_M = getClub('3W').typicalTotalM, ROLL_M = 12;
 
 const slopePct = (n) => (Math.hypot(n[0], n[2]) / n[1]) * 100;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);

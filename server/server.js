@@ -49,6 +49,7 @@ const MAX_WS_PAYLOAD = 256 * 1024;
 const MAX_POST_BYTES = 256 * 1024;
 const MAX_SAMPLES_PER_BATCH = 600;
 const SAVE_DEBOUNCE_MS = 200;
+const DIAG_MAX_BYTES = 5_000_000;   // data/diag.log is rotated to diag.log.1 at this size
 
 const ERROR_TEXT = {
   [ERROR.NO_SESSION]: 'No game with that code.',
@@ -227,7 +228,7 @@ export async function startServer({
     if (urlPath === '/api/diag' && req.method === 'POST') {
       try {
         const body = await readBody(req, 4_000_000);
-        fs.appendFile(new URL('../data/diag.log', import.meta.url), body.replace(/\n/g, ' ') + '\n', () => {});
+        appendDiag(body.replace(/\n/g, ' ') + '\n');
       } catch { /* diagnostics only */ }
       return sendJson(res, 200, { ok: true });
     }
@@ -256,12 +257,30 @@ export async function startServer({
     return r;
   }
 
+  // The log lives in dataDir with the sessions (a test server with a temp dataDir writes nothing into the repo)
+  // and is kept under DIAG_MAX_BYTES: when it is full it becomes diag.log.1 and a new file starts.
+  const diagFile = path.join(dataDir, 'diag.log');
+  let diagBytes = -1;
+  function appendDiag(line) {
+    try {
+      if (diagBytes < 0) { try { diagBytes = fs.statSync(diagFile).size; } catch { diagBytes = 0; } }
+      if (diagBytes + line.length > DIAG_MAX_BYTES) {
+        try { fs.renameSync(diagFile, `${diagFile}.1`); } catch { /* nothing to rotate */ }
+        diagBytes = 0;
+      }
+      fs.mkdirSync(dataDir, { recursive: true });
+      diagBytes += Buffer.byteLength(line);
+      fs.appendFile(diagFile, line, () => {});
+    } catch { /* diagnostics only */ }
+  }
+
   // Prefer the session whose host is connected now, else the one a host used last.
+  // Hosts that are all connected get the same hostSeenAt from the heartbeat, so a tie goes to the newer session.
   function newestCode() {
     let best = null;
     for (const [code, r] of rt) {
       const s = r.host && store.get(code);
-      if (s && (!best || s.hostSeenAt > best.hostSeenAt)) best = s;
+      if (s && (!best || s.hostSeenAt > best.hostSeenAt || (s.hostSeenAt === best.hostSeenAt && s.createdAt > best.createdAt))) best = s;
     }
     return best ? best.code : store.newestCode();
   }

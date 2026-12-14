@@ -97,7 +97,7 @@ const holes = [
     elev: { walls: { inner: 26, outer: 50 } } },
 
   { n: 7, name: 'Tidewater', par: 4, routing: [[-98, -1049], 175], windDelta: 1.2,
-    line: [[0, 0], [8, -250], [0, -396]],
+    line: [[0, 0], [8, -250], [0, -388]],          // was 396 m: out of reach in two for the reference swing (203 m drive, 189 m 3 wood)
     fw: [{ from: 55, to: 244, w: 36 }, { from: 272, to: -18, w: 32, wAt: [[272, 32], [370, 26]] }],
     green: { r: [14, 16], pin: [-4, -3], tilt: [180, 1.2], und: [[6, 6, 7, 0.22]] },
     bunkers: [pot({ s: 204, off: -19 }), pot({ s: -30, off: 14 }), pot({ gs: 270, r: 3.2 })],

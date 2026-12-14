@@ -258,6 +258,15 @@ test('http: paths that leave the served folders are refused', async () => {
   assert.equal((await request('POST', `${base}/phone.html`, { body: 'x' })).status, 405);
 });
 
+test('http: diagnostics from the host page go to diag.log in the data folder', async () => {
+  const res = await request('POST', `${base}/api/diag`, { body: JSON.stringify({ k: 'state', seat: 1 }) });
+  assert.equal(res.status, 200);
+  const file = path.join(tmp, 'data', 'diag.log');
+  let text = '';
+  for (let i = 0; i < 40 && !text; i++) { await new Promise((r) => setTimeout(r, 10)); try { text = fs.readFileSync(file, 'utf8'); } catch { /* not written yet */ } }
+  assert.equal(JSON.parse(text.trim().split('\n').pop()).k, 'state');
+});
+
 test('http: join redirect, info, and plain http on the same port', async () => {
   const j = await request('GET', `${base}/j/k7qp`);
   assert.equal(j.status, 302);

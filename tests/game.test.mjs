@@ -230,6 +230,10 @@ test('format: sides, wind words, aim choice and the full number panel', () => {
   assert.equal(n.compact[3].value, '4.0° R');
   assert.equal(n.bodyNote, 'Low confidence');
   assert.deepEqual(n.flags, ['Sensor hit its limit. Speed is an estimate.']);
+  // sway and head move are left out when the picture could not give them
+  const base = { valid: true, hipTurnDeg: 40, shoulderTurnDeg: 85, xFactorDeg: 45, hipAtImpactDeg: -30, swayM: 0, headMoveM: 0.05, confidence: 0.9 };
+  const n2 = buildShotNumbers({ result: makeSwingResult(), shot: mkShot(at(0, 0), { dist: 200 }), metrics: { ...base, estimated: { spineTilt: true, sway: false, headMove: true } } });
+  assert.deepEqual(n2.body.map((r) => r.label), ['Hip turn', 'Shoulder turn', 'X-factor', 'Hips at impact', 'Head move']);
   for (const f of QUALITY_FLAGS) assert.ok(flagText(f), `text for ${f}`);
   for (const r of ['too_slow', 'no_address', 'no_impact', 'gap', 'too_short', 'not_a_swing']) assert.ok(!/[—–]/.test(reasonText(r)));
 });
@@ -262,6 +266,7 @@ test('game: one stroke follows the armed flow and ends in the next turn', async 
   assert.equal(p.club.id, 'DR');
   assert.equal(h.phone(2).screen, 'waiting');
   assert.equal(h.ui.last.setTurn[0].distanceText, '300 m');
+  assert.equal(h.ui.last.setTurn[0].aimText, 'Aim at the pin');
   assert.deepEqual(h.world.last.setAimLine.slice(1), [0, 187]);
 
   h.press(2, 'ready');
@@ -436,10 +441,18 @@ test('game: the driving range lets either player take the tee and keeps a shot h
   await h.link.connect();
   h.input.fillSeats();
   await h.game.start();
+  // like the real range: the pin is the 50 m target, left of the middle
+  h.api.getRange = () => ({ course: { ...h.course, id: 'range', name: 'Range' }, hole: { ...h.course.holes[0], pin: [-10, -49], centerline: [[0, 0], [-10, -49]], targets: [] } });
   await h.game.startRange();
   assert.equal(h.game.view, 'range');
   assert.equal(h.phone(1).screen, 'turn');
   assert.equal(h.phone(2).screen, 'turn');
+  // the default aim is straight down the range, not at the nearest target
+  assert.equal(h.game.range.baseAim, 0);
+  assert.equal(h.ui.last.setTurn[0].aimText, 'Aim straight');
+  h.press(1, 'aim', -1);
+  assert.equal(h.ui.last.setTurn[0].aimText, 'Aim 1° L');
+  h.press(1, 'aim', 1);
   h.press(2, 'club', 1);
   h.press(2, 'ready');
   assert.equal(h.game.stroke.seat, 2);

@@ -97,7 +97,7 @@ const holes = [
     elev: { steps: [{ s: 226, off: 0, height: 16, width: 26 }], teeRaise: 1 } },
 
   { n: 7, name: 'Coyote Run', par: 4, routing: [[-559, -173], 30],
-    line: [[0, 0], [12, -240], [-8, -403]],
+    line: [[0, 0], [12, -240], [-6, -388]],        // was 405 m: out of reach in two for the reference swing (203 m drive, 189 m 3 wood)
     fw: [{ from: 60, to: -18, w: 40, wAt: [[60, 34], [230, 42], [340, 32]] }],
     green: { r: [14, 16], pin: [3, -4], tilt: [20, 1.5], und: [[-6, 5, 6, 0.22]] },
     bunkers: [B({ s: 252, off: 25 }), B({ gs: 238 }), B({ gs: 118 })],

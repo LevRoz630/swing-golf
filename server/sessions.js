@@ -228,7 +228,9 @@ export function createSessionStore({ now = Date.now, ttlMs = TIMING.SESSION_TTL_
   // The session a phone with no code should try: the one a host used last.
   function newestCode() {
     let best = null;
-    for (const s of sessions.values()) if (!best || s.hostSeenAt > best.hostSeenAt) best = s;
+    for (const s of sessions.values()) {
+      if (!best || s.hostSeenAt > best.hostSeenAt || (s.hostSeenAt === best.hostSeenAt && s.createdAt > best.createdAt)) best = s;
+    }
     return best ? best.code : null;
   }
 

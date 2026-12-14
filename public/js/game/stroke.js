@@ -63,6 +63,14 @@ export function createStroke(d) {
     emitPhase();
   }
 
+  // "Aim at the pin" whenever the offset would print as zero, so the line never reads "Aim 0° of the pin".
+  function aimText(offDeg, isPutt, range) {
+    const text = side(offDeg, isPutt && !range ? 2 : 0);
+    const off = /[LR]$/.test(text);
+    if (range) return off ? `Aim ${text}` : 'Aim straight';
+    return off ? `Aim ${text} of the pin` : 'Aim at the pin';
+  }
+
   function turnFacts(c) {
     const club = getClub(c.clubId);
     const isPutt = c.clubId === 'PT';
@@ -97,8 +105,7 @@ export function createStroke(d) {
       distanceText: range ? null : distText, lie: lieName(c.surface),
       elevationM: range ? null : f.elevationM, isPutt: f.isPutt,
       strokeText: range ? null : `Stroke ${c.strokeNumber}`,
-      aimText: range ? `Aim ${side(angleDiff(c.aimDeg, c.baseAimDeg ?? c.aimDeg), 0)}`
-        : Math.abs(f.aimOff) < 0.1 ? 'Aim at the pin' : `Aim ${side(f.aimOff, f.isPutt ? 2 : 0)} of the pin`,
+      aimText: aimText(range ? angleDiff(c.aimDeg, c.baseAimDeg ?? c.aimDeg) : f.aimOff, f.isPutt, range),
     });
     ui.setWind(f.wind);
     ui.setPrompt(`${nameFor(c.seat)}. Press Ready on your phone.`, 'soft');
@@ -365,7 +372,7 @@ export function createStroke(d) {
     c.bundle = bundle;
     const info = (c.onStop && c.onStop(bundle)) || {};
     ui.setBanner(info.banner || null, info.kind || null);
-    send(c.seat, { screen: SCREEN.RESULT, armed: false, title: info.phoneTitle || `${fix(shot.totalM)} m`,
+    send(c.seat, { screen: SCREEN.RESULT, armed: false, title: info.phoneTitle || metres(shot.totalM, c.result.isPutt ? 1 : 0),
       lines: numbers.compact.slice(0, 4).map((r) => `${r.label} ${r.value}`), club: clubRef(c.clubId), buttons: [BUTTON.OK] });
     emitPhase();
   }

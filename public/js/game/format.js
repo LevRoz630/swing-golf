@@ -132,9 +132,11 @@ export function buildShotNumbers({ result, shot, metrics = null, clubName = '' }
       { label: 'Shoulder turn', value: deg(metrics.shoulderTurnDeg, 0) },
       { label: 'X-factor', value: deg(metrics.xFactorDeg, 0) },
       { label: 'Hips at impact', value: deg(metrics.hipAtImpactDeg, 0) },
-      { label: 'Sway', value: `${fix(metrics.swayM * 100)} cm` },
-      { label: 'Head move', value: `${fix(metrics.headMoveM * 100)} cm` },
     ];
+    // Sway and head move come from the picture. When they could not be measured the rows are left out (not shown as 0 cm).
+    const est = metrics.estimated || { sway: true, headMove: true };
+    if (est.sway) body.push({ label: 'Sway', value: `${fix(metrics.swayM * 100)} cm` });
+    if (est.headMove) body.push({ label: 'Head move', value: `${fix(metrics.headMoveM * 100)} cm` });
     if (metrics.confidence < 0.5) bodyNote = 'Low confidence';
   }
   const flags = ((result.quality && result.quality.flags) || []).map(flagText).filter(Boolean);
