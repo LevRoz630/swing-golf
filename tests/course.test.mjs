@@ -7,7 +7,8 @@ import path from 'node:path';
 
 import { listCourses, getCourse, getRange } from '../public/js/course/index.js';
 import { createTerrain } from '../public/js/course/terrain.js';
-import { validateCourse, validateHole, validateRouting, shotsToGreen, lineDist, PAR_LENGTH } from '../public/js/course/validate.js';
+import { validateCourse, validateHole, validateRouting, shotsToGreen, lineDist, PAR_LENGTH, TEE_SHOT_M, GROUND_SHOT_M } from '../public/js/course/validate.js';
+import { getClub } from '../public/js/shared/clubs.js';
 import { surfaceExact, routedCenterline } from '../public/js/course/build.js';
 import { SURFACE, SURFACES } from '../public/js/shared/constants.js';
 import { pointInPolygon, distToPolygonEdge, groundDist } from '../public/js/shared/geom.js';
@@ -227,6 +228,28 @@ test('routing: tees follow greens and no hole crosses another', () => {
     const lines = course.holes.map(routedCenterline);
     lines.forEach((l, i) => assert.ok(Math.abs(groundDist(l[0], l[l.length - 1]) - groundDist(course.holes[i].tees[0].pos, course.holes[i].pin)) < 1e-6));
   }
+});
+
+test('par against length: the reference swing reaches every green in regulation', () => {
+  // The reach numbers follow the clubs. They were once fixed at 220 and 200 m and went stale.
+  assert.equal(TEE_SHOT_M, getClub('DR').typicalTotalM);
+  assert.equal(GROUND_SHOT_M, getClub('3W').typicalTotalM);
+  for (const id of COURSES) {
+    const course = getCourse(id);
+    for (const hole of course.holes) {
+      const reach = TEE_SHOT_M + (hole.par - 3) * GROUND_SHOT_M;
+      assert.ok(hole.lengthM <= reach, `${id} ${hole.number}: ${hole.lengthM} m is past ${reach} m, the reach of par ${hole.par}`);
+      assert.ok(shotsToGreen(hole, createTerrain(course, hole)).shots <= hole.par - 2, `${id} ${hole.number}`);
+    }
+  }
+  // a hazard laid over another one, or over the tee, is an error
+  const course = getCourse('parkland');
+  const hole = structuredClone(course.holes[0]);
+  hole.bunkers.push({ polygon: hole.bunkers[0].polygon.map((p) => [p[0] + 1, p[1] + 1]), depth: 0.7 });
+  assert.ok(validateHole(course, hole).errors.some((e) => /bunker \d+ overlaps bunker/.test(e)));
+  const hole2 = structuredClone(course.holes[0]);
+  hole2.bunkers.push({ polygon: [[-2, -2], [2, -2], [2, 2], [-2, 2]], depth: 0.7 });
+  assert.ok(validateHole(course, hole2).errors.some((e) => /overlaps the tee/.test(e)));
 });
 
 test('range: flat, calm, five target greens', () => {

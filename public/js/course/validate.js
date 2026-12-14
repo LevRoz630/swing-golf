@@ -13,7 +13,8 @@ export const MAX_TRIANGLES = 150000;
 // Reference player, read from shared/clubs.js so the check follows the clubs: driver total from the tee,
 // 3 wood total from the ground. (These were fixed at 220 and 200 and went stale when the clubs were retuned
 // to 203 and 189, which let two par 4 holes through that needed three full shots.)
-const TEE_SHOT_M = getClub('DR').typicalTotalM, GROUND_SHOT_M = getClub('3W').typicalTotalM, ROLL_M = 12;
+export const TEE_SHOT_M = getClub('DR').typicalTotalM, GROUND_SHOT_M = getClub('3W').typicalTotalM;
+const ROLL_M = 12;
 
 const slopePct = (n) => (Math.hypot(n[0], n[2]) / n[1]) * 100;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -103,6 +104,18 @@ export function validateHole(course, hole, { range = false } = {}) {
     if (d < 6) err(`water ${d.toFixed(1)} m from the pin`);
     if (w.polygon.some((p) => pointInPolygon(p[0], p[1], hole.green.polygon))) err('water overlaps the green');
     if (w.polygon.some((p) => pointInPolygon(p[0], p[1], hole.teeBox))) err('water overlaps the tee');
+  }
+  // hazards must not run into each other, the tee or the green surrounds
+  const touch = (a, c) => a.some((q) => pointInPolygon(q[0], q[1], c)) || c.some((q) => pointInPolygon(q[0], q[1], a));
+  hole.bunkers.forEach((k, i) => {
+    hole.bunkers.forEach((k2, j) => { if (j > i && touch(k.polygon, k2.polygon)) err(`bunker ${i} overlaps bunker ${j}`); });
+    hole.water.forEach((w, j) => { if (touch(k.polygon, w.polygon)) err(`bunker ${i} overlaps water ${j}`); });
+    if (touch(k.polygon, hole.teeBox)) err(`bunker ${i} overlaps the tee`);
+  });
+  for (const w of hole.waste) { if (touch(w, hole.green.polygon)) err('waste overlaps the green'); if (touch(w, hole.teeBox)) err('waste overlaps the tee'); }
+  for (const o of hole.ob) {
+    if (touch(o, hole.green.polygon) || touch(o, hole.teeBox)) err('out of bounds overlaps the tee or the green');
+    for (const f of hole.fairway) if (touch(o, f)) err('out of bounds overlaps a fairway');
   }
   const g = hole.green;
   if (!pointInPolygon(g.center[0], g.center[1], g.polygon)) err('green centre outside the green');

@@ -108,7 +108,9 @@ export function createStroke(d) {
       aimText: aimText(range ? angleDiff(c.aimDeg, c.baseAimDeg ?? c.aimDeg) : f.aimOff, f.isPutt, range),
     });
     ui.setWind(f.wind);
-    ui.setPrompt(`${nameFor(c.seat)}. Press Ready on your phone.`, 'soft');
+    // a keyboard player (test mode) has no phone to press Ready on
+    const local = !!(link.seats && link.seats[c.seat - 1] && link.seats[c.seat - 1].local);
+    ui.setPrompt(`${nameFor(c.seat)}. ${local ? 'Press Enter for Ready.' : 'Press Ready on your phone.'}`, 'soft');
     const lines = range
       ? [`${f.club.name}. About ${f.club.typicalCarryM} m.`, `Wind ${fix(f.wind.speed, 1)} m/s. ${f.wind.word}.`, 'Press Ready, then take your grip.']
       : [`${distText} to the pin.`, `Lie: ${lieName(c.surface)}.`, `Wind ${fix(f.wind.speed, 1)} m/s. ${f.wind.word}.`, 'Press Ready, then take your grip.'];

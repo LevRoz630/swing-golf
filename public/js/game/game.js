@@ -230,6 +230,8 @@ export function createGame(deps) {
 
   // ---------- calibration ----------
 
+  const readyLine = (n) => (seatOf(n).local ? 'Press Enter for Ready.' : 'Press Ready on the phone.');
+
   function calPanel(message) {
     ui.setCalibrate({ name: nameFor(cal.seat), color: colorFor(cal.seat), message,
       swings: cal.results.map((r) => speed(r.rawHeadSpeed)) });
@@ -239,7 +241,7 @@ export function createGame(deps) {
     stroke.begin({ kind: 'calibrate', seat: cal.seat, swingNo: cal.results.length + 1,
       onPhase: (phase) => {
         if (phase === 'armed') calPanel('Take your grip. Hold still, then make your normal full swing.');
-        else if (phase === 'turn') calPanel('Press Ready on the phone.');
+        else if (phase === 'turn') calPanel(readyLine(cal.seat));
       },
       onSwing: (result) => {
         cal.results.push(result);
@@ -260,7 +262,7 @@ export function createGame(deps) {
     view = 'calibrate';
     cal = { seat, results: [], doneIn: null };
     selectedSeat = seat;
-    calPanel('Press Ready on the phone.');
+    calPanel(readyLine(seat));
     calTurn();
   }
 

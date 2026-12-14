@@ -267,6 +267,7 @@ test('game: one stroke follows the armed flow and ends in the next turn', async 
   assert.equal(h.phone(2).screen, 'waiting');
   assert.equal(h.ui.last.setTurn[0].distanceText, '300 m');
   assert.equal(h.ui.last.setTurn[0].aimText, 'Aim at the pin');
+  assert.equal(h.ui.last.setPrompt[0], 'Debug 1. Press Enter for Ready.', 'a keyboard seat is not told to use a phone');
   assert.deepEqual(h.world.last.setAimLine.slice(1), [0, 187]);
 
   h.press(2, 'ready');
