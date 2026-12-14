@@ -18,6 +18,7 @@ const STOP_SPEED = 0.02;     // m/s
 const SLIP_EPS = 0.02;       // m/s. Below this the ball is rolling, not skidding
 const ROLL_QUERY_EVERY = 4;  // terrain queries every 4 steps (8 ms) while rolling
 const PUTT_START_ROLL = 0.35; // share of rolling spin a putt starts with. The rest is skid
+const MIN_FULL_LAUNCH_DEG = 1; // a full shot always leaves the ground by at least this much
 const DUNK_SPEED = 4;        // m/s horizontal. Slower than this a ball landing in the hole stays in
 const K_AERO = (AIR_DENSITY * Math.PI * BALL_RADIUS * BALL_RADIUS) / (2 * BALL_MASS);
 
@@ -117,13 +118,17 @@ export function simulateShot(launch, start, env) {
   // u = r (w x n): the velocity the ball would have if it rolled with its spin. Roll state only.
   let ux = 0, uz = 0;
 
-  if (launch.isPutt || speed0 < 0.05 || (launch.launchDeg || 0) < 0.5) {
+  if (launch.isPutt || speed0 < 0.05) {
     mode = 'roll';
     b.vx = speed0 * hx; b.vz = speed0 * hz;
     ux = b.vx * PUTT_START_ROLL; uz = b.vz * PUTT_START_ROLL;
   } else {
     mode = 'air';
-    const el = launch.launchDeg * DEG;
+    // A topped full shot leaves the ground a little, then skips and loses speed in the bounce code.
+    // It must not start in roll mode: that is the putt model, and at full ball speed it rolled over a kilometre.
+    const n0 = terrain.normalAt(start.pos[0], start.pos[2]);
+    const groundPitch = Math.atan2(-(n0[0] * hx + n0[2] * hz), n0[1]) / DEG;
+    const el = Math.max(launch.launchDeg || 0, groundPitch + MIN_FULL_LAUNCH_DEG) * DEG;
     const ce = Math.cos(el), se = Math.sin(el);
     const dx = ce * hx, dy = se, dz = ce * hz;
     b.vx = speed0 * dx; b.vy = speed0 * dy; b.vz = speed0 * dz;
