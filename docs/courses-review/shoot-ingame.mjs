@@ -28,9 +28,10 @@ const shot = (name) => page.screenshot({ path: join(out, `${course}-${name}.jpg`
 const phase = (p, ms = 60000) => page.waitForFunction((q) => window.swingGolf.game.stroke.phase === q, p, { timeout: ms });
 
 if (course === 'range') {
-  await page.click('[data-act="mode"][data-id="range"]');
+  await page.evaluate(() => document.querySelector('[data-act="mode"][data-id="range"]').click());
 } else {
-  await page.click(`[data-act="mode"][data-id="${course}"]`);
+  // clicked from the page: at 1280 x 720 the debug panel lies over the third course button
+  await page.evaluate((id) => document.querySelector(`[data-act="mode"][data-id="${id}"]`).click(), course);
   await page.waitForFunction(() => window.swingGolf.game.round && window.swingGolf.game.round.phase === 'flyover', null, { timeout: 60000 });
   await sleep(2600);
   await shot('1-flyover');

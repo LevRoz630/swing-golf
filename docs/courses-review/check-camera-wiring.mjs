@@ -104,8 +104,9 @@ try {
   await dbg.keyboard.press('Enter');
   await dbg.waitForFunction(() => window.swingGolf.game.stroke.phase === 'armed', null, { timeout: 5000 });
   await dbg.keyboard.down('Space'); await sleep(900); await dbg.keyboard.up('Space');
-  await dbg.waitForFunction(() => ['flight', 'hold'].includes(window.swingGolf.game.stroke.phase), null, { timeout: 15000 });
-  await sleep(800);
+  await dbg.waitForFunction(() => ['flight', 'hold'].includes(window.swingGolf.game.stroke.phase), null, { timeout: 30000 });
+  // the body clip is taken 0.2 s after the swing; wait for it instead of a fixed pause (a loaded machine is slow)
+  await dbg.waitForFunction(() => !!window.swingGolf.game.stroke.replay, null, { timeout: 15000 }).catch(() => {});
   const rep = await dbg.evaluate(() => { const g = window.swingGolf; const r = g.game.stroke.replay; return { replay: !!r, phase: g.game.stroke.phase, origin: g.capture.origin, frames: g.capture.phone.stats.frames }; });
   ok(rep.replay && rep.origin === 'phone', 'a swing made while the phone is the source gets a body replay from its frames', JSON.stringify(rep));
   fake2.stop();

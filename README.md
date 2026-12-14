@@ -2,18 +2,19 @@
 
 Two players, one room. The laptop is the screen. Each player swings their own phone like a club, and the phone's motion sensors decide the shot. The laptop webcam records the body and replays the swing on a 3D figure.
 
-There is a driving range and three 9-hole courses: Skerry Head Links (seaside), Alderwick Park (woodland) and Ember Gulch (desert canyon).
+There is a driving range and three 9-hole courses: Skerry Head Links (seaside), Alderwick Park (woodland) and Ember Gulch (desert canyon). Each is drawn as its own place: sea, dunes, a lighthouse and revetted pot bunkers on the links, big trees, shade and ponds with reeds in the park, layered rock walls, cactus and dry washes in the canyon. White stakes mark out of bounds. Red stakes mark a penalty area (ponds, streams and the dry washes).
 
 ## Start
 
+From the repo folder:
+
 ```
-cd ~/Documents/GitHub_Clones/swing-golf
 ./play.sh
 ```
 
 This starts the server and opens `https://localhost:8443/` in the browser. The first run makes a self-signed certificate in `certs/`, so the browser shows a warning once. Choose Advanced, then continue. Allow the camera when asked.
 
-To start only the server, run `npm start` and open `https://localhost:8443/` yourself. Needs Node 22. No internet is needed.
+To start only the server, run `npm start` and open `https://localhost:8443/` yourself. Needs Node 22 and `openssl`. The first run installs one package (`npm install`), so it needs the internet once. After that no internet is needed.
 
 ## Phones join
 
@@ -29,12 +30,22 @@ A phone keeps its seat. If it drops off Wi-Fi, reloads or locks its screen, it c
 - Use a wrist strap or put the phone in a sock before you swing.
 - Hold the phone between your palms with the top edge pointing at the ground, like a club grip. The screen can face either way.
 - On your turn, set the club and aim on the phone, then tap Ready. The other player can also use the arrow keys on the laptop.
-- Take your grip and hold still for half a second. The phone buzzes and the laptop says "Swing when ready."
+- Take your grip and hold still for half a second. The phone buzzes and the laptop says "Swing now. Back, then through."
 - Swing. Speed, face angle, swing path and tempo come from the swing. Left handers need no setting.
 - For a putt, make a small pendulum stroke. A longer, faster stroke rolls farther.
 - Esc on the laptop cancels a Ready.
 
 Stand 2.5 to 3 m from the laptop, facing the screen, with your whole body in view. The body replay and the hip and shoulder turn numbers come from the webcam. The game works without a camera, but with no figure and no body numbers.
+
+## Camera phone (optional)
+
+A spare phone on a stand can be the body camera instead of the laptop webcam. It tracks the body itself and sends only the pose, no video.
+
+1. On the spare phone open `https://<laptop address>:8443/camera.html` and type the game code shown on the laptop. Accept the certificate warning as on the player phones.
+2. Put the phone on a stand 3 to 4 m from the player at hip height. The whole body must be in view.
+3. The laptop lobby then shows the phone's skeleton where the webcam picture was. While the phone is connected it is used. If it drops, the laptop webcam takes over by itself.
+
+A camera phone is not a player and never takes a seat.
 
 ## Calibration
 
@@ -52,20 +63,23 @@ node scripts/check-reconnect.mjs      phone identity: drop, reload, lock, restar
 node tools/physics-check.mjs          ball flight against published numbers
 node tools/swing-check.mjs            swing fixtures
 node public/js/course/check.mjs       all 27 holes and the range
+node scripts/check-camera-relay.mjs   camera phone relay in the server
 ```
+
+Two more checks need a headless Chromium and `playwright-core` installed outside the repo (see the top of each file): `docs/courses-review/check-camera-wiring.mjs` (the host page with a simulated camera phone) and `docs/courses-review/shoot.mjs` (screenshots and draw counts of every hole).
 
 ## First check with a real phone
 
 Do this once on one Android phone and one iPhone before trusting any swing number. Browsers disagree with the written standard about which gyroscope axis is which. The game follows what the Chrome and Safari source code does, but no real phone has confirmed it yet.
 
 1. Join, press Ready on the range, and hold the phone in the grip.
-2. Turn the phone about its long axis only, like turning a door knob. The swing should not start and the laptop should say "Hold still to address." or stay on "Swing when ready."
+2. Turn the phone about its long axis only, like turning a door knob. The swing should not start and the laptop should say "Hold still to address." or stay on "Swing now. Back, then through."
 3. Make a slow, square practice swing. Path should read near 0. A path stuck at 20 means the axes are still wrong.
 
 ## Known limits
 
 - It has been tested with simulated phones and synthetic swings only. No real phone and no real webcam has been through it yet, so the swing thresholds and the body numbers are untuned.
-- The address test allows a hand shake of about 4 degrees per second for a putt and 7 for a full swing. Whether real hands stay under that is not measured yet.
+- The address test allows a hand shake of about 6 degrees per second for a putt and 17 for a full swing (0.10 and 0.30 rad/s). Whether real hands stay under that is not measured yet.
 - A very fast, short swing can keep the gyroscope on its limit for most of the downswing. The game then plays the shot straight at a low speed estimate and says so.
 - A phone has no club head on it. Speed is read from how fast the phone turns, so calibrate first. Many phone gyroscopes stop at 2000 degrees per second. A very fast swing hits that limit and the speed becomes an estimate. The shot panel says so.
 - Attack angle is worked out from the swing path, not measured on its own.
@@ -73,4 +87,6 @@ Do this once on one Android phone and one iPhone before trusting any swing numbe
 - If the laptop changes Wi-Fi network, its address changes. Phones must scan the new code and accept the certificate again. A phone can take its old seat back with "Take this seat".
 - Reloading the laptop page in the middle of a round keeps the seats but ends the round.
 - Some iPhones refuse the live connection to a self-signed certificate. The phone then switches to a slower fallback by itself. This is untested on a real iPhone.
-- A spare phone as the body camera (`/camera.html`) is written and the server relays it, but the laptop page does not use it yet.
+- The camera phone has been tested with a simulated camera only, not with a real phone.
+- The game writes what the swing detector sees to `data/diag.log` (for tuning with real phones). The file is rotated at 5 MB.
+- Frame rate has not been measured on a real laptop or a real graphics chip. Draw call and triangle counts for every hole are in `docs/courses-review/REPORT.md`.
