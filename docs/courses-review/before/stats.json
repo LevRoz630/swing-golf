@@ -1,0 +1,450 @@
+{
+ "links-1-tee": {
+  "calls": 22,
+  "triangles": 66112,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 60978,
+  "loadMs": 338
+ },
+ "links-1-green": {
+  "calls": 18,
+  "triangles": 65096,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 60978,
+  "loadMs": 338
+ },
+ "links-2-tee": {
+  "calls": 22,
+  "triangles": 77128,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 71934,
+  "loadMs": 106
+ },
+ "links-2-green": {
+  "calls": 18,
+  "triangles": 76112,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 71934,
+  "loadMs": 106
+ },
+ "links-3-tee": {
+  "calls": 22,
+  "triangles": 42922,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 38312,
+  "loadMs": 32
+ },
+ "links-3-green": {
+  "calls": 18,
+  "triangles": 41906,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 38312,
+  "loadMs": 32
+ },
+ "links-4-tee": {
+  "calls": 22,
+  "triangles": 88072,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 82494,
+  "loadMs": 74
+ },
+ "links-4-green": {
+  "calls": 18,
+  "triangles": 87056,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 82494,
+  "loadMs": 74
+ },
+ "links-5-tee": {
+  "calls": 22,
+  "triangles": 39536,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 34906,
+  "loadMs": 33
+ },
+ "links-5-green": {
+  "calls": 18,
+  "triangles": 38520,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 34906,
+  "loadMs": 33
+ },
+ "links-6-tee": {
+  "calls": 22,
+  "triangles": 54252,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 47478,
+  "loadMs": 28
+ },
+ "links-6-green": {
+  "calls": 18,
+  "triangles": 53236,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 47478,
+  "loadMs": 28
+ },
+ "links-7-tee": {
+  "calls": 24,
+  "triangles": 78186,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 72828,
+  "loadMs": 71
+ },
+ "links-7-green": {
+  "calls": 18,
+  "triangles": 77106,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 72828,
+  "loadMs": 71
+ },
+ "links-8-tee": {
+  "calls": 24,
+  "triangles": 33918,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 29412,
+  "loadMs": 27
+ },
+ "links-8-green": {
+  "calls": 18,
+  "triangles": 32854,
+  "geometries": 14,
+  "textures": 4,
+  "meshTriangles": 29412,
+  "loadMs": 27
+ },
+ "links-9-tee": {
+  "calls": 25,
+  "triangles": 79754,
+  "geometries": 16,
+  "textures": 4,
+  "meshTriangles": 74196,
+  "loadMs": 41
+ },
+ "links-9-green": {
+  "calls": 19,
+  "triangles": 78698,
+  "geometries": 16,
+  "textures": 4,
+  "meshTriangles": 74196,
+  "loadMs": 41
+ },
+ "parkland-1-tee": {
+  "calls": 22,
+  "triangles": 94660,
+  "geometries": 14,
+  "textures": 3,
+  "meshTriangles": 75550,
+  "loadMs": 39
+ },
+ "parkland-1-green": {
+  "calls": 18,
+  "triangles": 93644,
+  "geometries": 14,
+  "textures": 3,
+  "meshTriangles": 75550,
+  "loadMs": 39
+ },
+ "parkland-2-tee": {
+  "calls": 24,
+  "triangles": 71098,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 56890,
+  "loadMs": 32
+ },
+ "parkland-2-green": {
+  "calls": 18,
+  "triangles": 70042,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 56890,
+  "loadMs": 32
+ },
+ "parkland-3-tee": {
+  "calls": 24,
+  "triangles": 132560,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 109674,
+  "loadMs": 59
+ },
+ "parkland-3-green": {
+  "calls": 18,
+  "triangles": 131500,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 109674,
+  "loadMs": 59
+ },
+ "parkland-4-tee": {
+  "calls": 22,
+  "triangles": 106348,
+  "geometries": 14,
+  "textures": 3,
+  "meshTriangles": 84706,
+  "loadMs": 33
+ },
+ "parkland-4-green": {
+  "calls": 18,
+  "triangles": 105332,
+  "geometries": 14,
+  "textures": 3,
+  "meshTriangles": 84706,
+  "loadMs": 33
+ },
+ "parkland-5-tee": {
+  "calls": 22,
+  "triangles": 101696,
+  "geometries": 14,
+  "textures": 3,
+  "meshTriangles": 81544,
+  "loadMs": 35
+ },
+ "parkland-5-green": {
+  "calls": 18,
+  "triangles": 100680,
+  "geometries": 14,
+  "textures": 3,
+  "meshTriangles": 81544,
+  "loadMs": 35
+ },
+ "parkland-6-tee": {
+  "calls": 24,
+  "triangles": 71606,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 57728,
+  "loadMs": 31
+ },
+ "parkland-6-green": {
+  "calls": 18,
+  "triangles": 70550,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 57728,
+  "loadMs": 31
+ },
+ "parkland-7-tee": {
+  "calls": 22,
+  "triangles": 97086,
+  "geometries": 14,
+  "textures": 3,
+  "meshTriangles": 74048,
+  "loadMs": 32
+ },
+ "parkland-7-green": {
+  "calls": 18,
+  "triangles": 96070,
+  "geometries": 14,
+  "textures": 3,
+  "meshTriangles": 74048,
+  "loadMs": 32
+ },
+ "parkland-8-tee": {
+  "calls": 24,
+  "triangles": 153594,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 131044,
+  "loadMs": 78
+ },
+ "parkland-8-green": {
+  "calls": 18,
+  "triangles": 152522,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 131044,
+  "loadMs": 78
+ },
+ "parkland-9-tee": {
+  "calls": 24,
+  "triangles": 102266,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 82722,
+  "loadMs": 38
+ },
+ "parkland-9-green": {
+  "calls": 18,
+  "triangles": 101210,
+  "geometries": 15,
+  "textures": 4,
+  "meshTriangles": 82722,
+  "loadMs": 38
+ },
+ "canyon-1-tee": {
+  "calls": 26,
+  "triangles": 107158,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 88105,
+  "loadMs": 38
+ },
+ "canyon-1-green": {
+  "calls": 22,
+  "triangles": 106142,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 88105,
+  "loadMs": 38
+ },
+ "canyon-2-tee": {
+  "calls": 26,
+  "triangles": 106732,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 88244,
+  "loadMs": 58
+ },
+ "canyon-2-green": {
+  "calls": 22,
+  "triangles": 105716,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 88244,
+  "loadMs": 58
+ },
+ "canyon-3-tee": {
+  "calls": 27,
+  "triangles": 66482,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 50660,
+  "loadMs": 25
+ },
+ "canyon-3-green": {
+  "calls": 22,
+  "triangles": 65442,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 50660,
+  "loadMs": 25
+ },
+ "canyon-4-tee": {
+  "calls": 26,
+  "triangles": 122268,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 100638,
+  "loadMs": 40
+ },
+ "canyon-4-green": {
+  "calls": 22,
+  "triangles": 121252,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 100638,
+  "loadMs": 40
+ },
+ "canyon-5-tee": {
+  "calls": 26,
+  "triangles": 78940,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 61134,
+  "loadMs": 33
+ },
+ "canyon-5-green": {
+  "calls": 22,
+  "triangles": 77924,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 61134,
+  "loadMs": 33
+ },
+ "canyon-6-tee": {
+  "calls": 26,
+  "triangles": 79546,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 63353,
+  "loadMs": 52
+ },
+ "canyon-6-green": {
+  "calls": 22,
+  "triangles": 78530,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 63353,
+  "loadMs": 52
+ },
+ "canyon-7-tee": {
+  "calls": 26,
+  "triangles": 135260,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 115961,
+  "loadMs": 66
+ },
+ "canyon-7-green": {
+  "calls": 22,
+  "triangles": 134244,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 115961,
+  "loadMs": 66
+ },
+ "canyon-8-tee": {
+  "calls": 28,
+  "triangles": 60946,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 45656,
+  "loadMs": 22
+ },
+ "canyon-8-green": {
+  "calls": 22,
+  "triangles": 59882,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 45656,
+  "loadMs": 22
+ },
+ "canyon-9-tee": {
+  "calls": 26,
+  "triangles": 136240,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 115742,
+  "loadMs": 99
+ },
+ "canyon-9-green": {
+  "calls": 22,
+  "triangles": 135224,
+  "geometries": 16,
+  "textures": 3,
+  "meshTriangles": 115742,
+  "loadMs": 99
+ },
+ "range-tee": {
+  "calls": 47,
+  "triangles": 58222,
+  "geometries": 30,
+  "textures": 4,
+  "meshTriangles": 51802,
+  "loadMs": 30
+ },
+ "range-far": {
+  "calls": 46,
+  "triangles": 57754,
+  "geometries": 30,
+  "textures": 4,
+  "meshTriangles": 51802,
+  "loadMs": 30
+ }
+}
